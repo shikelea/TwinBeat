@@ -22,10 +22,25 @@ try {
     dotnet publish $project -c Release --no-restore @flags -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:DebugType=None -p:UseSharedCompilation=false -o $package
     if ($LASTEXITCODE) { throw 'Publish failed' }
     $exe = Join-Path $package 'TwinBeat.exe'
-    $tests = @('--verify','--preview')
+    # Ship the standard driver as an independent, unmodified ZIP. Never install it in CI.
+    $driver = 'VBCABLE_Driver_Pack46.zip'
+    $cached = Join-Path $out $driver
+    if (!(Test-Path -LiteralPath $cached)) {
+        $download = Join-Path $stage $driver
+        Invoke-WebRequest -Uri "https://download.vb-audio.com/Download_CABLE/$driver" -OutFile $download -MaximumRetryCount 3 -RetryIntervalSec 5 -TimeoutSec 90
+        $cached = $download
+    }
+    $drivers = New-Item -ItemType Directory -Path (Join-Path $package 'drivers')
+    Copy-Item -LiteralPath $cached -Destination $drivers.FullName
+    $tests = @('--verify-cable','--verify','--preview')
     if ($Hardware) { $tests += '--silent-test' }
     foreach ($test in $tests) {
         $process = Start-Process -FilePath $exe -ArgumentList $test -WindowStyle Hidden -WorkingDirectory $stage -Wait -PassThru
+        if ($test -eq '--verify-cable') {
+            if ($process.ExitCode -ne 0) { throw 'VB-CABLE verification failed. Check the upstream archive and pinned SHA-256.' }
+            Write-Host 'PASS original VB-CABLE archive and x64 installer extraction'
+            continue
+        }
         $report = if ($test -eq '--preview') { 'preview-error.txt' } else { 'checks.txt' }
         if (Test-Path (Join-Path $stage $report)) { Get-Content (Join-Path $stage $report) }
         if ($process.ExitCode -ne 0) { throw "$test failed with exit code $($process.ExitCode)" }

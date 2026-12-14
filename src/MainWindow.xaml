@@ -81,6 +81,7 @@
        <Button x:Name="FileTab" Content="本地音乐" Click="ChooseFile"/>
       </StackPanel>
       <ComboBox x:Name="Bridge" Width="440" HorizontalAlignment="Right" Background="#303D50" Foreground="White" SelectionChanged="BridgeChanged"/>
+      <Button x:Name="InstallCable" Content="安装中转驱动" Width="140" Visibility="Collapsed" HorizontalAlignment="Right" Background="#AEF5CB" Click="SetupCable" ToolTip="打开随包提供的 VB-Audio VB-CABLE 安装程序。首次安装需要管理员确认和重启。"/>
       <Button x:Name="Browse" Width="440" HorizontalAlignment="Right" Background="#303D50" Foreground="White" Click="OpenMusic" Visibility="Collapsed"><TextBlock x:Name="FileLabel" Text="＋  选择音乐文件" MaxWidth="400" TextTrimming="CharacterEllipsis"/></Button>
      </Grid>
      <TextBlock x:Name="Hint" Margin="3,11,0,0" FontSize="13" Foreground="#C8D2E0" TextTrimming="CharacterEllipsis"/>

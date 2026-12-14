@@ -24,17 +24,20 @@
 | A08 | 互换 A、B，重置，关闭再重开 | 互换后时差符号反转，音色和微调跟随设备。重置保留校准，重启后设置一致 |
 | A09 | 在独立测试环境断开一台音箱，刷新，随后重连 | 空缺位置不会自动改选 HDMI 或内置音箱。重连并刷新后能选回原设备 |
 | A10 | 用干净的测试配置模拟中转期间的异常退出，再启动 | 程序尝试恢复，失败时按指南手动选回扬声器。仅在隔离环境测试异常退出 |
+| A11 | 无虚拟声卡时打开系统声音，再切到本地音乐 | 系统页显示「安装中转驱动」，本地页隐藏。取消确认或拒绝提权后仍可操作，无自动安装、自动重启或默认设备变更 |
+| A12 | 在可还原的干净 Windows x64 环境安装随附标准驱动并重启 | 官方安装器显示 Install Driver。重启后能识别 CABLE Input，系统转播可用。验证卸载后本地文件仍能播放 |
+| A13 | 已保存 VoiceMeeter 选择时升级。另用损坏包与缺失包测试 | 保留原选择，无重复安装提示。损坏或缺失的包无法通过校验或启动安装器 |
 
 ## 三、发布门槛
 
 1. 所有必跑的自动检查通过。无法启动、错误路由、无意提高硬件音量、静音仍发声、上传私有数据或缺失许可时停止发布，补回归用例并复验。
 2. 记录实机已测与未测项目，注明已知限制。听感、适配器兼容性、蓝牙延迟稳定性不能由静音写入推断。
 3. 确认 `src/TwinBeat.csproj` 版本与 `vX.Y.Z` 标签一致。更新 `docs/release.md`、`NOTICE.md` 和中英文文档的版本链接。检查 `git diff --check`、锁文件和提交清单。
-4. 解压最终 ZIP。核对 EXE、两份指南、LICENSE、NOTICE.md、NAudio、.NET 与 Windows Desktop 许可及第三方声明。不得包含设置、录音、日志、调试符号或开发机目录。
+4. 解压最终 ZIP。核对 EXE、drivers 中未经改动的标准版 ZIP（按 NOTICE.md 比对 SHA-256）、两份指南、LICENSE、NOTICE.md、NAudio、.NET 与 Windows Desktop 许可及第三方声明。不得包含设置、录音、日志、调试符号或开发机目录。
 5. 标签推送触发 Windows 工作流，只有发布任务可写入 Release。下载公开 ZIP 和同名 `.sha256`，核对以下结果。GitHub 上的 ZIP 由 CI 重新构建，使用同一批上传的哈希文件。
 
 ~~~powershell
-$zip = 'TwinBeat-v1.0.0-win-x64.zip'
+$zip = 'TwinBeat-v1.1.0-win-x64.zip'
 $expected = ((Get-Content "$zip.sha256" -Raw) -split '\s+')[0]
 if ((Get-FileHash $zip -Algorithm SHA256).Hash -ne $expected) { throw 'Checksum mismatch' }
 ~~~

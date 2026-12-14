@@ -12,7 +12,15 @@ The interface is in Simplified Chinese. The labels below match the controls in t
 
 ## Play audio from a browser or another app
 
-Choose **系统声音** (System audio). The output at the top right is the relay. It must differ from both speakers. Use a separately installed virtual playback device such as CABLE Input or VoiceMeeter Input. If you choose a physical output, it may play audibly as a third speaker. Turn off any duplicate monitoring in your mixer. Set the player to follow the Windows default output.
+Choose **系统声音** (System audio). The output at the top right is the relay. It must differ from both speakers. TwinBeat restores your last selection and otherwise prefers standard CABLE Input. If CABLE Input or VoiceMeeter is available, skip setup.
+
+1. If no virtual output is available, keep the **drivers** folder next to the EXE. Click **安装中转驱动** (Install relay driver), approve the administrator prompt, review the terms and click **Install Driver** in VB-Audio’s installer. If you see **Remove Driver**, cancel and check whether the existing device is disabled.
+2. Save your work and restart Windows manually. Reopen TwinBeat, click **刷新设备** and confirm **CABLE Input** appears at the top right. Use physical speakers for A and B and a real microphone for calibration. If Windows changed the default output during installation, select your normal speaker before starting TwinBeat.
+3. You can cancel setup and play local files without administrator rights. To uninstall, stop playback, extract the original ZIP under **drivers**, run VBCABLE_Setup_x64.exe as administrator, choose **Remove Driver** and restart Windows.
+
+The original standard [VB-CABLE](https://www.vb-cable.com/) package is provided separately by VB-Audio. See its readme.txt for terms. VB-CABLE is donationware. [Contributions are welcome](https://vb-audio.com/Services/licensing.htm).
+
+If you choose a physical output, it may play audibly as a third speaker. Turn off any duplicate monitoring in your mixer. Set the player to follow the Windows default output.
 
 TwinBeat temporarily changes the default media output. For a virtual relay it starts at the lower of the original and relay levels. The Windows volume indicator now belongs to the relay. Neither speaker's hardware volume is changed. Stop or close the app to restore the former output. If you chose a different output manually, TwinBeat leaves your choice in place.
 

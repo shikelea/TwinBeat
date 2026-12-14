@@ -18,13 +18,19 @@
 
 书桌上有一台小音箱，书架上还有另一台。把它们分别连上电脑，双响就能把同一首歌送到两边。两台音箱可以来自不同品牌，也可以混用蓝牙、有线或 USB 输出。只要 Windows 能同时驱动它们，就可以试试。
 
-## 先听一首歌
+## 第一次使用
 
-1. 从 [Releases](https://github.com/shikelea/TwinBeat/releases/latest) 下载文件名以 `win-x64.zip` 结尾的压缩包。解压后运行 `TwinBeat.exe`，无需另装 .NET。当前版本未签名。
-2. 在 Windows 中连接两台音箱，调低音量。点 **刷新设备**，确认 A 和 B 各选了一台。点 **听节拍**，检查两边是否同时响。
-3. 选择 **本地音乐**，打开一首歌，点 **开始双响**。如果听到回声，先停止播放，再点 **自动校准**。将麦克风放在平时听歌的位置，保持安静约 7 秒。
+从 [Releases](https://github.com/shikelea/TwinBeat/releases/latest) 下载 **win-x64.zip**，完整解压，保留 `drivers` 文件夹。双击 `TwinBeat.exe`，连接两台音箱，调低音量，点 **刷新设备**，确认 A 和 B 各选了一台。免安装版包含 .NET 运行时，双响本身尚未签名。
 
-> **想听浏览器或音乐软件里的歌？** 选 **系统声音**，再选一个独立的中转输出，例如已安装的 [VB-CABLE](https://vb-audio.com/Cable/) 或 [VoiceMeeter](https://vb-audio.com/Voicemeeter/) 虚拟输入。驱动需自行安装。双响会临时切换 Windows 默认输出，停止时尝试还原。直接播放本地音乐无需中转。
+| 想听什么 | 怎么开始 |
+| --- | --- |
+| 电脑里的音乐文件 | 选 **本地音乐**，打开歌曲，点 **开始双响**。无需中转驱动。 |
+| 汽水音乐、浏览器或游戏 | 选 **系统声音**。右上角已有 CABLE Input 或 VoiceMeeter 时，点 **开始双响**，然后在原软件里播放。 |
+| 第一次用系统声音，电脑没有虚拟声卡 | 点 **安装中转驱动**，确认管理员提示，在官方安装器中选择 **Install Driver**。重启电脑后再打开双响，确认右上角选中 **CABLE Input**。 |
+
+播放器请保持「系统默认输出」。双响会临时更改 Windows 默认输出，停止时尝试还原。若听到回声，停止播放，把麦克风放在听音位置，点 **自动校准**，保持安静约 7 秒。
+
+随包附上 VB-Audio 的 [VB-CABLE](https://www.vb-cable.com/) 标准版原始压缩包，可离线安装。它是独立的捐赠软件，欢迎[支持作者或购买许可](https://vb-audio.com/Services/licensing.htm)。双响不会自动安装驱动或重启电脑。
 
 ## 你想怎么听？
 
@@ -52,7 +58,7 @@ cd TwinBeat
 pwsh -File ./scripts/build.ps1
 ~~~
 
-构建脚本锁定 NuGet 依赖，运行合成音频测试和界面检查，最后在 `artifacts/` 生成免安装 ZIP 与 SHA-256 文件。日常开发可直接运行 `dotnet run --project src/TwinBeat.csproj`。
+打包时从 VB-Audio 官网获取标准版驱动包并校验 SHA-256，可提前放入 `artifacts/VBCABLE_Driver_Pack46.zip`。构建脚本锁定 NuGet 依赖，运行合成音频测试和界面检查，最后在 `artifacts/` 生成免安装 ZIP 与 SHA-256 文件。日常开发可直接运行 `dotnet run --project src/TwinBeat.csproj`。
 
 [贡献指南](CONTRIBUTING.md) · [测试规范](docs/testing.md) · [验收清单](docs/acceptance.md) · [AI 协作规范](AGENTS.md) · [反馈问题](https://github.com/shikelea/TwinBeat/issues/new)
 

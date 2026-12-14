@@ -20,6 +20,9 @@ record Device(string Id, string Name, bool Bluetooth, bool Virtual)
         if (savedB == null) b = available.FirstOrDefault(d => d.Bluetooth && d != a);
         return (a, b);
     }
+    public bool IsCable => Virtual && Name.Contains("CABLE Input", StringComparison.OrdinalIgnoreCase);
+    public static Device? Relay(Device[] options, string? saved) => options.FirstOrDefault(d => d.Id == saved)
+        ?? options.FirstOrDefault(d => d.IsCable) ?? options.FirstOrDefault(d => d.Virtual);
     public override string ToString() => Name;
     public static Device[] List(DataFlow flow = DataFlow.Render)
     {
@@ -35,7 +38,8 @@ record Device(string Id, string Name, bool Bluetooth, bool Virtual)
                     bool bt = path.Contains("BTH", StringComparison.OrdinalIgnoreCase);
                     if (bt && !string.IsNullOrWhiteSpace(d.DeviceFriendlyName)) name = d.DeviceFriendlyName;
                     devices.Add(new Device(d.ID, name, bt, name.Contains("VoiceMeeter", StringComparison.OrdinalIgnoreCase)
-                        || name.Contains("CABLE Input", StringComparison.OrdinalIgnoreCase)));
+                        || name.Contains("CABLE Input", StringComparison.OrdinalIgnoreCase)
+                        || (flow == DataFlow.Capture && name.Contains("CABLE Output", StringComparison.OrdinalIgnoreCase))));
                 }
                 catch (COMException) { } // disconnected while enumerating
             }

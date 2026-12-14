@@ -18,13 +18,19 @@ Play music through two Windows audio outputs, measure the delay between them and
 
 Have a small speaker on your desk and another on the shelf? Pair both with your PC. TwinBeat can play the same song through both, even if they come from different brands. Bluetooth, wired and USB outputs can be mixed if Windows can drive them concurrently.
 
-## Play your first song
+## First run
 
-1. Download the **win-x64.zip** asset from [Releases](https://github.com/shikelea/TwinBeat/releases/latest). Extract it and run `TwinBeat.exe`. This unsigned build includes the .NET runtime. The interface is in Simplified Chinese.
-2. Connect both speakers in Windows at a low volume. Click **刷新设备** (Refresh), choose A and B, then **听节拍** (Test beat).
-3. Select **本地音乐** (Local music), choose a song and press **开始双响** (Start). If the beat sounds doubled, stop playback and select **自动校准** (Calibrate). Place the microphone where you listen and keep the room quiet for about seven seconds.
+Download **win-x64.zip** from [Releases](https://github.com/shikelea/TwinBeat/releases/latest). Extract the whole folder, including **drivers**, and run **TwinBeat.exe**. The unsigned app includes .NET and has a Simplified Chinese interface. Connect both speakers at low volume, click **刷新设备** (Refresh) and select different outputs for A and B.
 
-> **Playing from a browser or streaming app?** Choose **系统声音** (System audio) and select a separate relay output, such as an installed [VB-CABLE](https://vb-audio.com/Cable/) or [VoiceMeeter](https://vb-audio.com/Voicemeeter/) virtual input. Drivers are not included. TwinBeat temporarily switches the Windows default output and attempts to restore it when stopped. Local files need no relay.
+| Source | How to start |
+| --- | --- |
+| Local file | Choose **本地音乐** (Local music), open a track and click **开始双响** (Start). No relay driver is required. |
+| Music app, browser or game | Choose **系统声音** (System audio). If CABLE Input or VoiceMeeter is already selected, click **开始双响** and play audio in the original app. |
+| First time without a virtual output | Click **安装中转驱动** (Install relay driver), approve the administrator prompt, then choose **Install Driver** in the vendor installer. Restart Windows, reopen TwinBeat and check that **CABLE Input** is selected. |
+
+Keep your player on the Windows default output. TwinBeat temporarily changes that output and tries to restore it on stop. If the sound doubles, stop playback, place a microphone where you listen, click **自动校准** (Calibrate) and keep quiet for about seven seconds.
+
+The release includes the original standard [VB-CABLE](https://www.vb-cable.com/) archive from VB-Audio for offline setup. VB-CABLE is donationware. [Contributions and license purchases](https://vb-audio.com/Services/licensing.htm) are welcome. TwinBeat never installs a driver or restarts Windows automatically.
 
 ## Pick a listening mode
 
@@ -52,7 +58,7 @@ cd TwinBeat
 pwsh -File ./scripts/build.ps1
 ~~~
 
-The script restores locked packages, runs synthetic audio and UI checks and writes the ZIP and SHA-256 file to `artifacts/`. For development use `dotnet run --project src/TwinBeat.csproj`.
+Packaging fetches the standard archive from VB-Audio and verifies its SHA-256. To use a local copy, place it at **artifacts/VBCABLE_Driver_Pack46.zip**. The script restores locked packages, runs synthetic audio and UI checks and writes the ZIP and SHA-256 file to `artifacts/`. For development use `dotnet run --project src/TwinBeat.csproj`.
 
 [Contributing](CONTRIBUTING.md) · [Testing](docs/testing.md) · [Release acceptance](docs/acceptance.md) · [AI contributor rules](AGENTS.md) · [Report an issue](https://github.com/shikelea/TwinBeat/issues/new)
 

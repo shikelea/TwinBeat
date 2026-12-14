@@ -12,6 +12,17 @@ static class Program
     [STAThread]
     public static int Main(string[] args)
     {
+        if (args.Contains("--verify-cable"))
+        {
+            var folder = Directory.CreateTempSubdirectory("TwinBeat-check-");
+            try
+            {
+                var setup = CableSetup.Prepare(CableSetup.Package, folder);
+                return File.Exists(setup) && File.Exists(Path.Combine(folder.FullName, "readme.txt")) ? 0 : 1;
+            }
+            catch (Exception) { return 1; }
+            finally { folder.Delete(true); }
+        }
         if (args.Contains("--verify") || args.Contains("--silent-test"))
         {
             try { File.WriteAllText("checks.txt", Checks.Run(args.Contains("--silent-test"))); return 0; }

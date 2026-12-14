@@ -52,6 +52,13 @@ static class Checks
         Check(Device.ResolvePair([speakerB, hdmi], "A", "B") == (null, speakerB), "missing speaker does not select HDMI");
         Check(Device.ResolvePair([hdmi, speakerB, speakerA], "A", "B") == (speakerA, speakerB), "reconnected pair keeps order");
         Check(Device.ResolvePair([hdmi, speakerA], null, null) == (speakerA, null), "single Bluetooth speaker needs manual second selection");
+        var cable = new Device("D", "CABLE Input (VB-Audio Virtual Cable)", false, true);
+        var voice = new Device("E", "VoiceMeeter VAIO3 Input", false, true);
+        Check(Device.Relay([hdmi, voice, cable], voice.Id) == voice, "keep saved VoiceMeeter relay");
+        Check(Device.Relay([hdmi, voice, cable], null) == cable, "prefer standard cable on first start");
+        Check(Device.Relay([hdmi], null) == null && Device.Relay([], null) == null, "no automatic physical relay");
+        Check(Device.Relay([hdmi, cable], hdmi.Id) == hdmi, "keep manual relay");
+        Check(!CableSetup.Valid([1, 2, 3]), "reject modified setup archive");
         var loud = new Timeline(); var silence = new Timeline();
         for (int i = 0; i < 4800; i++) { loud.Put(1, 1); silence.Put(0, 0); }
         var hot = new Mix(Channel.SoftLeft, 100);
