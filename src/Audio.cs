@@ -31,7 +31,7 @@ sealed class Port : IDisposable
     readonly AudioCaptureClient? capture;
     readonly Mixer mixer = new();
     public long Frames;
-    public double Presentation { get; private set; }
+    public double ClockError => mixer.ClockError;
     public void ResetOutput()
     {
         Client.Stop();
@@ -95,9 +95,12 @@ sealed class Port : IDisposable
     public unsafe float Send(Timeline? source = null, Mix? mix = null, float trim = 1, float correction = 1)
     {
         int queued = Client.CurrentPadding;
-        Presentation = mixer.Presentation(queued);
         int count = Buffer - queued;
-        if (count <= 0) return -1;
+        if (count <= 0)
+        {
+            if (source != null) mixer.ObserveClock(source, queued);
+            return -1;
+        }
         var data = render!.GetBuffer(count);
         float peak = 0;
         try
@@ -300,14 +303,13 @@ sealed class Engine(string first, string second, Source mode, string input, stri
                     due -= size;
                 }
             }
-            bool manual = Interlocked.Exchange(ref resetRequested, 0) != 0;
-            bool restart = mode == Source.System && (stream.TakeLongGap(Math.Max(A.Delay, Math.Max(B.Delay, C.Delay))) || manual);
+            bool restart = mode == Source.System && Interlocked.Exchange(ref resetRequested, 0) != 0;
             if (restart)
             {
-                // Reset drained outputs together or recover on request. Do not touch
-                // the capture device, system route or the music player's session.
+                // Only an explicit manual sync may restart Bluetooth outputs.
+                // Automatic track changes preserve the running device clocks.
                 a.ResetOutput(); b.ResetOutput(); c?.ResetOutput();
-                if (manual) stream.Reanchor();
+                stream.ManualReset();
             }
             float common = masterGain * (calibration ? Math.Min(1, Group) : Group);
             float pa = a.Send(stream, calibration ? leftProbe : A, common, auto ? trimA : 1);
@@ -321,9 +323,9 @@ sealed class Engine(string first, string second, Source mode, string input, stri
             if (restart) { a.Client.Start(); b.Client.Start(); c?.Client.Start(); }
             if (mode == Source.System)
             {
-                double min = Math.Min(a.Presentation, b.Presentation);
-                double max = Math.Max(a.Presentation, b.Presentation);
-                if (c != null) { min = Math.Min(min, c.Presentation); max = Math.Max(max, c.Presentation); }
+                double min = Math.Min(a.ClockError, b.ClockError);
+                double max = Math.Max(a.ClockError, b.ClockError);
+                if (c != null) { min = Math.Min(min, c.ClockError); max = Math.Max(max, c.ClockError); }
                 if (guard.Observe(now, max - min)) stream.Reanchor();
                 SyncCount = stream.Revision;
             }

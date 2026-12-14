@@ -81,17 +81,14 @@ sealed class Timeline(bool followPlayback = false)
     readonly float[] audio = new float[Size * 2];
     readonly SongGain song = new();
     public bool Normalize;
-    int quietFrames, pendingGap;
-    public bool TakeLongGap(int maxDelayMs)
-    {
-        int frames = pendingGap;
-        pendingGap = 0;
-        // The source lead is 95 ms. Leave another 155 ms of silence after
-        // the last delayed speaker before discarding queued frames.
-        return frames >= (maxDelayMs + 250) * (Rate / 1000);
-    }
+    int quietFrames;
     bool heardAudio;
+    public bool FollowPlayback => followPlayback;
+    public long GapStart { get; private set; }
+    public long GapEnd { get; private set; }
     public int Revision { get; private set; }
+    public int ResetId { get; private set; }
+    public void ManualReset() { ResetId++; Revision++; }
     public void Reanchor() => Revision++;
     void WatchGap(float peak)
     {
@@ -102,8 +99,9 @@ sealed class Timeline(bool followPlayback = false)
         {
             if (heardAudio && quietFrames >= threshold)
             {
-                pendingGap = quietFrames;
-                Reanchor();
+                GapStart = End - quietFrames;
+                GapEnd = End;
+                Revision++;
             }
             heardAudio = true;
             quietFrames = 0;
@@ -135,6 +133,8 @@ sealed class Timeline(bool followPlayback = false)
 sealed class Mixer
 {
     const int Rate = Timeline.Rate;
+    // 80 ms WASAPI buffer plus 15 ms of source headroom.
+    const int Lead = Rate * 95 / 1000;
     // Matched fourth-order paths keep the main and bass in phase at crossover.
     sealed class Split
     {
@@ -150,7 +150,21 @@ sealed class Mixer
     Mix? previous;
     float gain, balance = 1;
     double cursor, drift;
-    int lastDelay = -1, lastRevision = -1;
+    int lastDelay = -1, lastRevision = -1, lastReset;
+    long lastGap;
+    int observations;
+    public double ClockError => drift;
+    // Observe full queues as well as refill callbacks. Only sampling when a port
+    // is writable biases the estimate by up to one Windows audio period.
+    public void ObserveClock(Timeline source, int queued)
+    {
+        if (!source.FollowPlayback || lastDelay < 0) return;
+        double error = source.End - Lead - Presentation(queued);
+        if (Math.Abs(error) > Rate * .045) return;
+        // Warm up with an arithmetic mean, then smooth over about 32 polls.
+        observations = Math.Min(observations + 1, 32);
+        drift += (error - drift) / observations;
+    }
     public double Presentation(int queued) => cursor - queued + lastDelay * (Rate / 1000);
 
 
@@ -172,17 +186,41 @@ sealed class Mixer
     {
         Configure(mix);
         // queued samples will play before this block. Keep each endpoint on the same source clock.
-        double wanted = source.End - Rate * .095 - mix.Delay * 48 + queued;
+        double wanted = source.End - Lead - mix.Delay * 48 + queued;
         double error = wanted - cursor;
-        if (lastRevision != source.Revision || lastDelay != mix.Delay || Math.Abs(error) > Rate * .045)
+        if (lastReset != source.ResetId || lastDelay != mix.Delay || Math.Abs(error) > Rate * .045)
         {
-            // Re-align all cursors to the same source frame without flushing
-            // valid delayed music or altering EQ, volume and calibration.
-            if (lastDelay != mix.Delay || Math.Abs(error) > Rate * .045) gain = 0;
-            cursor = wanted; drift = 0; lastDelay = mix.Delay; lastRevision = source.Revision;
+            gain = 0;
+            cursor = wanted; drift = 0; observations = 0;
+            lastDelay = mix.Delay; lastReset = source.ResetId;
+            lastRevision = source.Revision; lastGap = source.GapEnd;
+        }
+        else if (source.FollowPlayback)
+        {
+            ObserveClock(source, queued);
+            // At a shared onset a delayed output can still be playing the previous
+            // track. Wait for its own cursor to enter the same silent interval.
+            if (lastGap != source.GapEnd)
+            {
+                double corrected = cursor + drift;
+                if (cursor >= source.GapEnd) lastGap = source.GapEnd;
+                else if (Math.Min(cursor, corrected) >= source.GapStart && corrected < source.GapEnd)
+                {
+                    cursor = corrected; drift = 0;
+                    lastGap = source.GapEnd;
+                }
+            }
+            else if (lastRevision != source.Revision && Math.Abs(drift) >= Rate * .003)
+            {
+                // Confirmed sustained skew or a capture discontinuity. Never
+                // copy a single noisy padding measurement into the cursor.
+                cursor += drift; drift = 0;
+            }
+            lastRevision = source.Revision;
         }
         else drift += (error - drift) * .018;
-        double step = 1 + Math.Clamp(drift / (Rate * 3), -.002, .002);
+        // Close small live offsets over ~700 ms, limiting speed changes to 0.2%.
+        double step = 1 + Math.Clamp(drift / (Rate * (source.FollowPlayback ? .7 : 3)), -.002, .002);
         float target = mix.Volume * .01f * trim, peak = 0;
         if (target == 0) gain = 0;
         if (gain == 0) balance = correction;

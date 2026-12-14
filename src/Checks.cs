@@ -123,9 +123,11 @@ static class Checks
             if (relay.Revision != i) throw new Exception("Missing or duplicate anchor on track " + i);
         }
         Check(relay.Revision == 12, "one common anchor per track gap");
-        Check(!relay.TakeLongGap(209), "avoid flushing previous delayed music on short gaps");
+        Check(relay.GapEnd - relay.GapStart == 9600 && relay.ResetId == 0, "short gap keeps Bluetooth clients running");
         Noise(24000, 0); Noise(960, .3f);
-        Check(relay.TakeLongGap(209) && !relay.TakeLongGap(209), "one render reset for a drained long gap");
+        Check(relay.GapEnd - relay.GapStart == 24000 && relay.ResetId == 0, "even long gaps do not restart the outputs");
+        relay.ManualReset();
+        Check(relay.ResetId == 1, "manual reset still available");
         var guard = new ClockGuard();
         Check(!guard.Observe(10, 480) && !guard.Observe(11, 0) && !guard.Observe(12, 490)
             && !guard.Observe(120, 490) && guard.Observe(450, 490) && !guard.Observe(460, 490),
@@ -148,6 +150,54 @@ static class Checks
             together &= frame + queued - i * 240 == 2159;
         }
         Check(together, "preserve first beat across three queues and calibrated delays");
+        // The capture and output periods are both 10 ms but need not coincide.
+        // A single padding sample one period out at onset must not move a speaker
+        // by 10 ms. The last two queues are still playing the previous song.
+        var change = new Timeline(followPlayback: true);
+        int[] offsets = [0, 290, 195];
+        var groupMixers = new[] { new Mixer(), new Mixer(), new Mixer() };
+        var roles = offsets.Select(delay => new Mix(Delay: delay)).ToArray();
+        var audioBlock = new float[960];
+        int[] firstFrames = [-1, -1, -1];
+        for (int tick = 0; tick < 210; tick++)
+        {
+            for (int j = 0; j < 480; j++)
+            {
+                float value = tick < 150 ? .2f : tick >= 170 ? .4f : 0;
+                change.Put(value, value);
+            }
+            for (int i = 0; i < 3; i++)
+            {
+                // One speaker reports an extra 10 ms of padding on the onset
+                // poll. It has no writable frames until the next poll.
+                if (tick == 170 && i == 1)
+                {
+                    groupMixers[i].ObserveClock(change, 3840);
+                    continue;
+                }
+                bool catchUp = tick == 171 && i == 1;
+                var block = catchUp ? new float[1920] : audioBlock;
+                int queued = catchUp ? 2880 : 3360;
+                groupMixers[i].Fill(change, block, queued, roles[i]);
+                int first = Array.FindIndex(block, v => v > .18f);
+                if (first >= 0 && firstFrames[i] < 0)
+                    firstFrames[i] = tick * 480 + first / 2 + queued - offsets[i] * 48;
+                if (catchUp && block.Any(sample => sample < .09f))
+                    throw new Exception("lost previous song tail");
+            }
+            if (tick is 171 or 205)
+            {
+                var positions = groupMixers.Select(m => m.Presentation(3840)).ToArray();
+                Check(positions.Max() - positions.Min() < 48, $"keep trio within 1 ms through a one-period polling error at {tick}");
+            }
+        }
+        Check(firstFrames.All(v => v >= 0) && firstFrames.Max() - firstFrames.Min() < 48,
+            "first audible onset stays aligned after full-queue catch-up");
+        change.ManualReset();
+        for (int i = 0; i < 3; i++)
+            groupMixers[i].Fill(change, audioBlock, 0, roles[i]);
+        Check(groupMixers.All(m => m.Presentation(480) == change.End - 4560),
+            "manual reset re-primes three queues with their original delays");
         var timeline = new Timeline();
         for (int i = 0; i < 300000; i++) timeline.Put(i == 295920 ? 1 : 0, 0);
         var buf = new float[7000];

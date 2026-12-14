@@ -91,7 +91,7 @@ The center and bass signals are derived from stereo. Adjust the role, volume, ba
 ## Limits and privacy
 
 - Multiple Bluetooth streams depend on the adapter, drivers and speakers. Reconnecting may change latency. Even a synchronized group can lag behind video.
-- During system playback, TwinBeat realigns after gaps or persistent differences in playback position. Click **重新同步** (Resync) if echoes persist.
+- During system playback, TwinBeat tracks each output continuously. It keeps the devices running across track changes and adjusts each speaker in its own silent gap while preserving calibrated delays. Click **重新同步** (Resync) if echoes persist.
 - Only starting an input check or calibration activates the microphone. Audio stays in memory and is never saved or uploaded. Device identifiers, settings and recovery state are stored under `%LOCALAPPDATA%\TwinBeat`.
 - If audio is missing after an unexpected exit, restart TwinBeat or select your speakers in **Windows Settings → System → Sound → Output**. See the [listening guide](docs/guide.en.md) for troubleshooting.
 

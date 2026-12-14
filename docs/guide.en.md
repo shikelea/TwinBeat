@@ -43,7 +43,7 @@ Pause other audio, then click **开始双箱校准** or **开始三箱校准**. 
 
 ## Track changes
 
-During system playback, TwinBeat re-aligns the outputs on a new onset after silence, a capture discontinuity or sustained timing drift. Gapless transitions, crossfades and background sounds can hide track boundaries. If echoes remain, click **重新同步** (Resync) to reset all render queues together. Audio may briefly break up. Neither the music player nor the default route needs to be restarted. Recalibrate if the speakers’ physical latency changed.
+TwinBeat tracks playback across multiple readings and keeps all outputs running between tracks. Each speaker reaches the silent gap at its own calibrated delay before a timing adjustment, preserving the previous track’s tail. Gapless transitions, crossfades and background sounds can hide track boundaries. If echoes remain, click **重新同步** (Resync) to reset all render queues together. Audio may briefly break up. Neither the music player nor the default route needs to be restarted. Recalibrate if the speakers’ physical latency changed.
 
 ## Choose the sound
 
