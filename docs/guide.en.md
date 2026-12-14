@@ -22,13 +22,14 @@ B and C have separate timing sliders relative to A. Move right if that speaker i
 
 Choose **系统声音** (System audio). The output at the top right is the relay. It must differ from all speakers. TwinBeat restores your last selection and otherwise prefers standard CABLE Input. If CABLE Input or VoiceMeeter is available, skip setup.
 
-1. If no virtual output is available, keep the **drivers** folder next to the EXE. Click **安装中转驱动** (Install relay driver), approve the administrator prompt, review the terms and click **Install Driver** in VB-Audio’s installer. If you see **Remove Driver**, cancel and check whether the existing device is disabled.
-2. Save your work and restart Windows manually. Reopen TwinBeat, click **刷新设备** and confirm **CABLE Input** appears at the top right. Use physical speakers for all output slots and a real microphone for calibration. If Windows changed the default output during installation, select your normal speaker before starting TwinBeat.
-3. You can cancel setup and play local files without administrator rights. To uninstall, stop playback, extract the original ZIP under **drivers**, run VBCABLE_Setup_x64.exe as administrator, choose **Remove Driver** and restart Windows.
+1. Extract the full ZIP and keep **drivers** next to the EXE. Stop the relay and click **安装中转驱动** (Install relay driver). Choose just one package. **已识别** means the device is already available. If an installed device is missing, check Windows for disabled outputs first.
+2. For simple playback choose **VB-CABLE**. Click **打开安装器** (Open installer), approve the administrator prompt, review the terms and click **Install Driver**. Cancel if you see **Remove Driver**. For extra mixing or routing, choose **VoiceMeeter Standard** instead and follow its installer. Keep any existing VoiceMeeter edition.
+3. Save your work and restart Windows manually. Open TwinBeat, click **刷新设备** and select **CABLE Input** or **VoiceMeeter Input** to match your choice. Saved inputs such as VAIO3 can stay selected. Disable duplicate monitoring in your mixer.
+4. If other apps are silent, restore your usual Windows output. You can play local files without administrator rights. To uninstall, stop playback, follow the vendor’s instructions and restart Windows.
 
-The original standard [VB-CABLE](https://www.vb-cable.com/) package is provided separately by VB-Audio. See its readme.txt for terms. VB-CABLE is donationware. [Contributions are welcome](https://vb-audio.com/Services/licensing.htm).
+VB-Audio’s [VB-CABLE](https://www.vb-cable.com/) and [VoiceMeeter Standard](https://www.voicemeeter.com/) are included as separate, original ZIP files. Both are donationware. [Contributions and license purchases are welcome](https://vb-audio.com/Services/licensing.htm).
 
-If you choose a physical output, it may play audibly as a third speaker. Turn off any duplicate monitoring in your mixer. Set the player to follow the Windows default output.
+If you choose a physical output, it may play audibly as an additional speaker. Set the player to follow the Windows default output.
 
 TwinBeat temporarily changes the default media output. For a virtual relay it starts at the lower of the original and relay levels. The Windows volume indicator now belongs to the relay. Hardware volume stays unchanged. Stop or close the app to restore the former output. If you chose a different output manually, TwinBeat leaves your choice in place.
 

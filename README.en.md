@@ -26,13 +26,27 @@ Download the archive ending in `win-x64.zip` from [Releases](https://github.com/
 | --- | --- |
 | Local file | Choose **本地音乐** (Local music), open a track and click **开始双响** (Start). No relay driver is required. |
 | Music app, browser or game | Choose **系统声音** (System audio). If CABLE Input or VoiceMeeter is already selected, click **开始双响** and play audio in the original app. |
-| First time without a virtual output | Click **安装中转驱动** (Install relay driver), approve the administrator prompt, then choose **Install Driver** in the vendor installer. Restart Windows, reopen TwinBeat and check that **CABLE Input** is selected. |
+| First time without a virtual output | Click **安装中转驱动** (Install relay driver) and choose one option below. Restart Windows after installation, refresh devices and choose the matching input. |
 
 For system audio, keep your player on the Windows default output. TwinBeat temporarily changes that output and tries to restore it on stop.
 
 **Upgrading?** Stop playback, quit the previous version and extract the new ZIP to a fresh folder. Your pair settings carry over. Recalibrate when adding a third speaker.
 
-The release includes the original standard [VB-CABLE](https://www.vb-cable.com/) archive from VB-Audio for offline setup. VB-CABLE is donationware. [Contributions and license purchases](https://vb-audio.com/Services/licensing.htm) are welcome. TwinBeat never installs a driver or restarts Windows automatically.
+### Which relay should I use?
+
+| Goal | Package | Input after restart |
+| --- | --- | --- |
+| Send system audio to multiple speakers | [VB-CABLE](https://www.vb-cable.com/) · Recommended | CABLE Input |
+| Mix or route other sources using a virtual mixer | [VoiceMeeter Standard](https://www.voicemeeter.com/) | VoiceMeeter Input |
+
+Both are donationware from VB-Audio. [Contributions and license purchases](https://vb-audio.com/Services/licensing.htm) are welcome. The download includes both original ZIP files for offline setup. TwinBeat verifies the chosen archive and opens the official installer only after confirmation. Skip installation if you already have a working relay.
+
+<details>
+<summary>View the relay selection panel</summary>
+
+![Choose VB-CABLE or VoiceMeeter Standard](docs/setup.png)
+
+</details>
 
 ## Calibrate your speakers
 
@@ -91,7 +105,7 @@ cd TwinBeat
 pwsh -File ./scripts/build.ps1
 ~~~
 
-Packaging fetches the standard archive from VB-Audio and verifies its SHA-256. To use a local copy, place it at **artifacts/VBCABLE_Driver_Pack46.zip**. The script restores locked packages, runs synthetic audio and UI checks and writes the ZIP and SHA-256 file to `artifacts/`. For development use `dotnet run --project src/TwinBeat.csproj`.
+Packaging fetches both standard archives from VB-Audio and verifies their SHA-256 hashes. To use cached copies, place `VBCABLE_Driver_Pack46.zip` and `VoicemeeterSetup_v1130.zip` in `artifacts/`. The script restores locked packages, runs synthetic audio and UI checks and writes the ZIP and SHA-256 file to `artifacts/`. For development use `dotnet run --project src/TwinBeat.csproj`.
 
 [Contributing](CONTRIBUTING.md) · [Testing](docs/testing.md) · [Release acceptance](docs/acceptance.md) · [AI contributor rules](AGENTS.md) · [Report an issue](https://github.com/shikelea/TwinBeat/issues/new)
 

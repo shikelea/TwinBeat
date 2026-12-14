@@ -16,11 +16,12 @@
 
 在「系统声音」右上角查看中转设备。已有 VoiceMeeter 或 CABLE Input 就可以直接跳到播放。双响优先使用上次选择，首次使用优先选标准版 CABLE Input。
 
-1. 没有虚拟声卡时，完整解压发行包，保留与程序同级的 **drivers** 文件夹。点击 **安装中转驱动**，确认 Windows 管理员提示，阅读条款并在 VB-Audio 安装器里点 **Install Driver**。如果看到 **Remove Driver**，请取消，检查现有设备是否被禁用。
-2. 安装完成后保存工作，手动重启电脑。重新打开双响，点 **刷新设备**，确认右上角为 **CABLE Input**，每个输出位置均选择实际音箱。Windows 的「录制」列表里还有 CABLE Output，校准请使用真实麦克风。
-3. 若安装后其他软件无声，请先在 Windows 里选回日常扬声器作为默认输出，再点「开始双响」。取消安装或没有管理员权限时仍可用「本地音乐」。如需卸载，请先停止双响，解压 drivers 里的原始 ZIP，以管理员身份运行 VBCABLE_Setup_x64.exe，选择 Remove Driver，再重启电脑。
+1. 完整解压发行包，保留与程序同级的 **drivers** 文件夹。停止转播，点击 **安装中转驱动**。只需选一种，显示「已识别」的设备可以直接使用。若已安装但未识别，请先检查 Windows 中是否禁用了对应输出。
+2. 只想转播时选 **VB-CABLE**，点 **打开安装器**，确认管理员提示，阅读许可后点 **Install Driver**。若显示 **Remove Driver**，请取消。需要额外混音或分配音源时可改选 **VoiceMeeter Standard**，按官方安装器提示操作。如果电脑上已有其他版本的 VoiceMeeter，请保留现有版本。
+3. 保存工作，手动重启电脑。重新打开双响，点 **刷新设备**。使用 VB-CABLE 时选择 **CABLE Input**，使用 VoiceMeeter 时选择 **VoiceMeeter Input**。已经在用 VAIO3 等其他输入时可保留原选择。请关闭调音台里对同组音箱的重复监听，避免回声。
+4. 若其他软件无声，请在 Windows 里选回日常扬声器作为默认输出。没有管理员权限时仍可用「本地音乐」。如需卸载，请停止双响，按相应厂商说明卸载并重启。校准请使用真实麦克风。
 
-随包独立提供 [VB-Audio VB-CABLE](https://www.vb-cable.com/) 标准版原包，许可见其中的 readme.txt。这是捐赠软件，欢迎[支持作者](https://vb-audio.com/Services/licensing.htm)。驱动安装和卸载均由用户确认。
+随包提供 VB-Audio 的 [VB-CABLE](https://www.vb-cable.com/) 和 [VoiceMeeter Standard](https://www.voicemeeter.com/) 两份原始压缩包。两者均为捐赠软件，欢迎[支持作者或购买许可](https://vb-audio.com/Services/licensing.htm)。驱动安装和卸载均由用户确认。
 
 ## 播放
 

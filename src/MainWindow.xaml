@@ -89,7 +89,7 @@
        <Button x:Name="FileTab" Content="本地音乐" Click="ChooseFile"/>
       </StackPanel>
       <ComboBox x:Name="Bridge" Width="440" HorizontalAlignment="Right" Background="#303D50" Foreground="White" SelectionChanged="BridgeChanged"/>
-      <Button x:Name="InstallCable" Content="安装中转驱动" Width="140" Visibility="Collapsed" HorizontalAlignment="Right" Background="#AEF5CB" Click="SetupCable" ToolTip="打开随包提供的 VB-Audio VB-CABLE 安装程序。首次安装需要管理员确认和重启。"/>
+      <Button x:Name="InstallCable" Content="安装中转驱动" Width="140" Visibility="Collapsed" HorizontalAlignment="Right" Background="#AEF5CB" Click="OpenSetup" ToolTip="查看 VB-CABLE 和 VoiceMeeter 的可用状态，或打开随包提供的官方安装程序。"/>
       <Button x:Name="Browse" Width="440" HorizontalAlignment="Right" Background="#303D50" Foreground="White" Click="OpenMusic" Visibility="Collapsed"><TextBlock x:Name="FileLabel" Text="＋  选择音乐文件" MaxWidth="400" TextTrimming="CharacterEllipsis"/></Button>
      </Grid>
      <TextBlock x:Name="Hint" Margin="3,11,0,0" FontSize="13" Foreground="#C8D2E0" TextTrimming="CharacterEllipsis"/>
@@ -151,6 +151,43 @@
    </Grid>
   </StackPanel>
  </Viewbox>
+ <Grid x:Name="SetupPanel" Visibility="Collapsed" Background="#820F1A2B" KeyboardNavigation.TabNavigation="Cycle">
+  <Viewbox Stretch="Uniform" StretchDirection="DownOnly" Margin="12">
+   <Border CornerRadius="20" Background="White" Padding="26,22" Width="574">
+    <StackPanel>
+     <Grid>
+      <TextBlock Text="安装中转驱动" FontSize="22" FontWeight="Bold" VerticalAlignment="Center"/>
+      <Button x:Name="CloseSetup" Content="关闭" HorizontalAlignment="Right" Background="#F1F4F8" Click="HideSetup"/>
+     </Grid>
+     <TextBlock Text="转播系统声音只需一个中转设备。已有可用设备时，直接在主界面选择即可。" Margin="0,10,0,18" TextWrapping="Wrap" Foreground="#47556A"/>
+     <Border CornerRadius="13" Background="#EFF4FF" Padding="16">
+      <Grid>
+       <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="112"/></Grid.ColumnDefinitions>
+       <StackPanel>
+        <TextBlock Text="VB-CABLE" FontWeight="SemiBold" FontSize="17"/>
+        <TextBlock Text="只转播音乐、视频或游戏声音，推荐选这个。" Margin="0,5,0,4"/>
+        <TextBlock Text="中转设备   CABLE Input" FontSize="13" Foreground="#566376"/>
+       </StackPanel>
+       <Button x:Name="CableChoice" Grid.Column="1" AutomationProperties.Name="安装 VB-CABLE" Click="InstallRelay"/>
+      </Grid>
+     </Border>
+     <Border CornerRadius="13" Background="#F1F5F8" Padding="16" Margin="0,10,0,16">
+      <Grid>
+       <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="112"/></Grid.ColumnDefinitions>
+       <StackPanel>
+        <TextBlock Text="VoiceMeeter Standard" FontWeight="SemiBold" FontSize="17"/>
+        <TextBlock Text="带虚拟调音台，适合还需要混音或分配音源的人。" Margin="0,5,0,4"/>
+        <TextBlock Text="中转设备   VoiceMeeter Input" FontSize="13" Foreground="#566376"/>
+       </StackPanel>
+       <Button x:Name="VoiceChoice" Grid.Column="1" AutomationProperties.Name="安装 VoiceMeeter 标准版" Click="InstallRelay"/>
+      </Grid>
+     </Border>
+     <TextBlock x:Name="SetupHint" TextWrapping="Wrap" Foreground="#47556A"/>
+     <TextBlock Text="两款均为 VB-Audio 的捐赠软件，欢迎支持原作者。" Margin="0,10,0,0" Foreground="#657286" FontSize="12"/>
+    </StackPanel>
+   </Border>
+  </Viewbox>
+ </Grid>
  <Grid x:Name="MicPanel" Visibility="Collapsed" Background="#820F1A2B" KeyboardNavigation.TabNavigation="Cycle">
   <Viewbox Stretch="Uniform" StretchDirection="DownOnly" Margin="12">
    <Border CornerRadius="20" Background="White" Padding="26,22" Width="584">

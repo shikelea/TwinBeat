@@ -1,39 +1,45 @@
-## 双响 v1.2.0 · Windows 多音箱同步播放
+## 双响 v1.3.0 · Windows 多音箱同步播放
 
-**[下载 Windows x64 集成包](https://github.com/shikelea/TwinBeat/releases/download/v1.2.0/TwinBeat-v1.2.0-win-x64.zip)** · [更新对比](https://github.com/shikelea/TwinBeat/compare/v1.1.0...v1.2.0)
+**[下载 Windows x64 集成包](https://github.com/shikelea/TwinBeat/releases/download/v1.3.0/TwinBeat-v1.3.0-win-x64.zip)** · [更新对比](https://github.com/shikelea/TwinBeat/compare/v1.2.0...v1.3.0)
 
 升级时请先停止转播，退出旧版，再把新版完整解压到新文件夹。已有双箱设置会保留，首次使用三箱建议重新校准。
 
-现在可选两台或三台音箱，分别保存设置。三台支持同播、左右加中置、左右加低音。点「听节拍」按 A、B、C 确认位置，点「自动校准」默认测两轮时差和音量。缺测或结果不稳定时自动补到四轮，最后测一次低音。B、C 可分别微调。蓝牙稳定性取决于适配器与设备。
+### 新增 VoiceMeeter 离线安装
 
-新增可记忆的麦克风选择、输入电平检测和逐台校准结果。系统转播会在歌曲间隙后自动对齐，播放时也能点「重新同步」。
+打开 **系统声音 → 安装中转驱动**。已有可用中转时无需安装，之前选择的 VAIO3 等设备会保留。首次使用只需选一种。
 
-**下载文件名以 `win-x64.zip` 结尾的压缩包**，解压后运行 `TwinBeat.exe`。Windows x64 免安装版内含 .NET 运行时，未做代码签名。完整解压时请保留 **drivers** 文件夹。
+| 用途 | 随包提供的官方原包 | 重启后选择 |
+| --- | --- | --- |
+| 日常系统声音转播 | [VB-CABLE](https://www.vb-cable.com/) | CABLE Input |
+| 额外混音与音源分配 | [VoiceMeeter Standard](https://www.voicemeeter.com/) | VoiceMeeter Input |
 
-- 本地音乐可以直接播放。双响会保留已有的 VoiceMeeter 或 CABLE Input 中转设置。
-- 首次转播系统声音且没有虚拟输出时，点「安装中转驱动」，确认管理员提示，在官方安装器选择 **Install Driver**，然后手动重启电脑。重新打开双响，确认中转选中 **CABLE Input**。无需另行下载。
-- 随包独立附上 [VB-Audio VB-CABLE](https://www.vb-cable.com/) 标准版原始 ZIP。它是捐赠软件，欢迎[支持作者或购买许可](https://vb-audio.com/Services/licensing.htm)。双响会在启动安装程序前校验原包。
+完整解压，保留 **drivers**，运行 **TwinBeat.exe**。本地音乐无需驱动。安装器需要管理员确认，完成后请手动重启电脑。双响会校验安装包，不会自动安装。两款软件均为 VB-Audio 的捐赠软件，欢迎[支持作者或购买许可](https://vb-audio.com/Services/licensing.htm)。
 
-[中文使用指南](https://github.com/shikelea/TwinBeat/blob/v1.2.0/docs/guide.md) · [源码与构建说明](https://github.com/shikelea/TwinBeat/tree/v1.2.0)
+本版保留双箱、三箱、自动补测与切歌重新同步。Windows x64 免安装包内含 .NET 运行时，双响本身未签名。
 
-## TwinBeat v1.2.0 · Multi-speaker audio for Windows
+[中文使用指南](https://github.com/shikelea/TwinBeat/blob/v1.3.0/docs/guide.md) · [源码与构建说明](https://github.com/shikelea/TwinBeat/tree/v1.3.0)
 
-**[Download the Windows x64 bundle](https://github.com/shikelea/TwinBeat/releases/download/v1.2.0/TwinBeat-v1.2.0-win-x64.zip)** · [Changes since v1.1.0](https://github.com/shikelea/TwinBeat/compare/v1.1.0...v1.2.0)
+## TwinBeat v1.3.0 · Multi-speaker audio for Windows
+
+**[Download the Windows x64 bundle](https://github.com/shikelea/TwinBeat/releases/download/v1.3.0/TwinBeat-v1.3.0-win-x64.zip)** · [Changes since v1.2.0](https://github.com/shikelea/TwinBeat/compare/v1.2.0...v1.3.0)
 
 To upgrade, stop the relay, quit the previous version and extract the full archive to a new folder. Pair settings carry over. Recalibrate when adding a third speaker.
 
-Choose two or three speakers with separate saved settings. A trio supports full stereo, center fill or bass reinforcement. Test each speaker in order and calibrate B and C relative to A. Calibration automatically extends from two rounds to four for missing or inconsistent readings, then checks bass once. Bluetooth capacity depends on the adapter.
+### Offline VoiceMeeter setup
 
-Choose a microphone, test its input level and review per-speaker corrections. System playback realigns after gaps and includes a manual resync button.
+In **系统声音** (System audio), open **安装中转驱动** (Install relay driver). Skip setup if your relay already works. Saved inputs such as VAIO3 are preserved. Otherwise choose one option.
 
-Download the **win-x64.zip** asset, extract it and launch **TwinBeat.exe**. This unsigned Windows x64 build includes the .NET runtime. The UI is in Simplified Chinese. Keep the **drivers** folder next to the EXE. Local music works immediately. Existing VoiceMeeter or CABLE Input settings are preserved.
+- For simple playback, select [VB-CABLE](https://www.vb-cable.com/). Choose **CABLE Input** after restarting.
+- For extra mixing and routing, select [VoiceMeeter Standard](https://www.voicemeeter.com/). Choose **VoiceMeeter Input** after restarting.
 
-For system audio without a virtual output, select **安装中转驱动** (Install relay driver), approve the administrator prompt, choose **Install Driver** and restart Windows manually. Check that **CABLE Input** is selected. The optional original [VB-Audio VB-CABLE](https://www.vb-cable.com/) standard package is included for offline setup. VB-CABLE is donationware. [Contributions are welcome](https://vb-audio.com/Services/licensing.htm).
+Extract the whole ZIP, keep **drivers** and run **TwinBeat.exe**. Local music requires no driver. TwinBeat checks the chosen original archive before opening the installer. Approve the administrator prompt and restart manually after installation. Both products are donationware from VB-Audio. [Contributions and license purchases are welcome](https://vb-audio.com/Services/licensing.htm).
 
-[English guide](https://github.com/shikelea/TwinBeat/blob/v1.2.0/docs/guide.en.md) · [Source and build instructions](https://github.com/shikelea/TwinBeat/blob/v1.2.0/README.en.md)
+Two and three speakers, adaptive calibration and track resync remain available. The unsigned Windows x64 app includes .NET and has a Simplified Chinese interface.
+
+[English guide](https://github.com/shikelea/TwinBeat/blob/v1.3.0/docs/guide.en.md) · [Source and build instructions](https://github.com/shikelea/TwinBeat/blob/v1.3.0/README.en.md)
 
 Verify the ZIP with PowerShell and compare the result to the matching .sha256 file.
 
 ~~~powershell
-Get-FileHash .\TwinBeat-v1.2.0-win-x64.zip -Algorithm SHA256
+Get-FileHash .\TwinBeat-v1.3.0-win-x64.zip -Algorithm SHA256
 ~~~

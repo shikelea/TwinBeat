@@ -22,23 +22,23 @@ try {
     dotnet publish $project -c Release --no-restore @flags -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:DebugType=None -p:UseSharedCompilation=false -o $package
     if ($LASTEXITCODE) { throw 'Publish failed' }
     $exe = Join-Path $package 'TwinBeat.exe'
-    # Ship the standard driver as an independent, unmodified ZIP. Never install it in CI.
-    $driver = 'VBCABLE_Driver_Pack46.zip'
-    $cached = Join-Path $out $driver
-    if (!(Test-Path -LiteralPath $cached)) {
-        $download = Join-Path $stage $driver
-        Invoke-WebRequest -Uri "https://download.vb-audio.com/Download_CABLE/$driver" -OutFile $download -MaximumRetryCount 3 -RetryIntervalSec 5 -TimeoutSec 90
-        $cached = $download
-    }
+    # Preserve both original vendor archives. CI only verifies and extracts them.
     $drivers = New-Item -ItemType Directory -Path (Join-Path $package 'drivers')
-    Copy-Item -LiteralPath $cached -Destination $drivers.FullName
-    $tests = @('--verify-cable','--verify','--preview')
+    foreach ($driver in @('VBCABLE_Driver_Pack46.zip','VoicemeeterSetup_v1130.zip')) {
+        $cached = Join-Path $out $driver
+        if (!(Test-Path -LiteralPath $cached)) {
+            $cached = Join-Path $stage $driver
+            Invoke-WebRequest -Uri "https://download.vb-audio.com/Download_CABLE/$driver" -OutFile $cached -MaximumRetryCount 3 -RetryIntervalSec 5 -TimeoutSec 180
+        }
+        Copy-Item -LiteralPath $cached -Destination $drivers.FullName
+    }
+    $tests = @('--verify-cable','--verify-voicemeeter','--verify','--preview')
     if ($Hardware) { $tests += '--silent-test' }
     foreach ($test in $tests) {
         $process = Start-Process -FilePath $exe -ArgumentList $test -WindowStyle Hidden -WorkingDirectory $stage -Wait -PassThru
-        if ($test -eq '--verify-cable') {
-            if ($process.ExitCode -ne 0) { throw 'VB-CABLE verification failed. Check the upstream archive and pinned SHA-256.' }
-            Write-Host 'PASS original VB-CABLE archive and x64 installer extraction'
+        if ($test -in @('--verify-cable','--verify-voicemeeter')) {
+            if ($process.ExitCode -ne 0) { throw "$test failed. Check the upstream archive and pinned SHA-256." }
+            Write-Host "PASS $test original archive and installer extraction"
             continue
         }
         $report = if ($test -eq '--preview') { 'preview-error.txt' } else { 'checks.txt' }
@@ -48,6 +48,7 @@ try {
     Copy-Item (Join-Path $stage 'preview.png') $out
     Copy-Item (Join-Path $stage 'preview3.png') $out
     Copy-Item (Join-Path $stage 'preview-mic.png') $out
+    Copy-Item (Join-Path $stage 'preview-setup.png') $out
     Copy-Item (Join-Path $stage 'checks.txt') $out
     $cache = (Get-Content -Raw src/obj/project.assets.json | ConvertFrom-Json).project.restore.packagesPath
     $core = Join-Path $cache "microsoft.netcore.app.runtime.win-x64/$runtime"

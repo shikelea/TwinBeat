@@ -32,17 +32,18 @@
 | A16 | 打开校准页，换麦克风、刷新、拔出、取消检测，分别测试两台与三台 | 打开页面不采音。手选设备失联不替换。检测显示电平且 15 秒后关闭。单个音箱测试音缺失能指出对应位置。结果按台显示 |
 | A17 | 系统转播连续切歌，含长静音、无缝和交叉淡化，播放中点「重新同步」 | 静音结束后保持已设置的延迟关系。无缝播放无反复重置。手动同步不切换中转、不重启播放器、不改变各音量。记录真实听感和重连次数 |
 | A18 | 双箱与三箱分别测试稳定、开局波动、持续漂移和补测中取消 | 稳定时只测两轮。有缺测、时差或音量波动时自动补到四轮，双箱共十声，三箱共十五声。各台低音只测一次。第四轮时差无法确认或用户取消时保留旧设置。仅响度不稳时保留原有平衡。结束后释放麦克风 |
+| A19 | 分别模拟未安装、仅有 VB-CABLE、仅有 VoiceMeeter 和缺包。在独立可还原系统中单独安装 VoiceMeeter Standard | 系统页始终有入口，播放时禁用。已识别选项不可重复安装，缺包不影响另一选项。关闭和取消保持设备选择。安装后手动重启，刷新可选 VoiceMeeter Input，已保存的 VAIO3 优先生效 |
 
 ## 三、发布门槛
 
 1. 所有必跑的自动检查通过。无法启动、错误路由、无意提高硬件音量、静音仍发声、上传私有数据或缺失许可时停止发布，补回归用例并复验。
 2. 记录实机已测与未测项目，注明已知限制。听感、适配器兼容性、蓝牙延迟稳定性不能由静音写入推断。
 3. 确认 `src/TwinBeat.csproj` 版本与 `vX.Y.Z` 标签一致。更新 `docs/release.md`、`NOTICE.md` 和中英文文档的版本链接。检查 `git diff --check`、锁文件和提交清单。
-4. 解压最终 ZIP。核对 EXE、drivers 中未经改动的标准版 ZIP（按 NOTICE.md 比对 SHA-256）、两份指南、LICENSE、NOTICE.md、NAudio、.NET 与 Windows Desktop 许可及第三方声明。不得包含设置、录音、日志、调试符号或开发机目录。
+4. 解压最终 ZIP。核对 EXE、drivers 中未经改动的 VB-CABLE 与 VoiceMeeter Standard 两个原始 ZIP（按 NOTICE.md 比对 SHA-256）、两份指南、LICENSE、NOTICE.md、NAudio、.NET 与 Windows Desktop 许可及第三方声明。不得包含设置、录音、日志、调试符号或开发机目录。
 5. 标签推送触发 Windows 工作流，只有发布任务可写入 Release。下载公开 ZIP 和同名 `.sha256`，核对以下结果。GitHub 上的 ZIP 由 CI 重新构建，使用同一批上传的哈希文件。
 
 ~~~powershell
-$zip = 'TwinBeat-v1.2.0-win-x64.zip'
+$zip = 'TwinBeat-v1.3.0-win-x64.zip'
 $expected = ((Get-Content "$zip.sha256" -Raw) -split '\s+')[0]
 if ((Get-FileHash $zip -Algorithm SHA256).Hash -ne $expected) { throw 'Checksum mismatch' }
 ~~~

@@ -26,13 +26,27 @@
 | --- | --- |
 | 电脑里的音乐文件 | 选 **本地音乐**，打开歌曲，点 **开始双响**。无需中转驱动。 |
 | 汽水音乐、浏览器或游戏 | 选 **系统声音**。右上角已有 CABLE Input 或 VoiceMeeter 时，点 **开始双响**，然后在原软件里播放。 |
-| 第一次用系统声音，电脑没有虚拟声卡 | 点 **安装中转驱动**，确认管理员提示，在官方安装器中选择 **Install Driver**。重启电脑后再打开双响，确认右上角选中 **CABLE Input**。 |
+| 第一次用系统声音，电脑没有虚拟声卡 | 点 **安装中转驱动**，选择下方任意一种。完成安装后手动重启电脑，刷新设备并选中对应输入。 |
 
 转播系统声音时，请让播放器跟随系统默认输出。双响会临时切换默认输出，停止时尝试还原。
 
 **从旧版升级**时，先停止转播并退出旧版，再把新版解压到新文件夹运行。已有双箱设置会保留。首次加入第三台时，建议重新校准。
 
-随包附上 VB-Audio 的 [VB-CABLE](https://www.vb-cable.com/) 标准版原始压缩包，可离线安装。它是独立的捐赠软件，欢迎[支持作者或购买许可](https://vb-audio.com/Services/licensing.htm)。双响不会自动安装驱动或重启电脑。
+### 中转驱动选哪个？
+
+| 需求 | 选择 | 重启后选用 |
+| --- | --- | --- |
+| 只想把系统声音送到多台音箱 | [VB-CABLE](https://www.vb-cable.com/) · 推荐 | CABLE Input |
+| 还需要虚拟调音台来混音、分配音源 | [VoiceMeeter Standard](https://www.voicemeeter.com/) | VoiceMeeter Input |
+
+两款都是 VB-Audio 的捐赠软件，欢迎[支持作者或购买许可](https://vb-audio.com/Services/licensing.htm)。集成包保留两款软件的原始 ZIP，可离线安装。双响会校验所选安装包，确认后才打开官方安装器。已有可用中转时无需重复安装。
+
+<details>
+<summary>查看中转驱动选择界面</summary>
+
+![选择 VB-CABLE 或 VoiceMeeter 标准版](docs/setup.png)
+
+</details>
 
 ## 校准多台音箱
 
@@ -91,7 +105,7 @@ cd TwinBeat
 pwsh -File ./scripts/build.ps1
 ~~~
 
-打包时从 VB-Audio 官网获取标准版驱动包并校验 SHA-256，可提前放入 `artifacts/VBCABLE_Driver_Pack46.zip`。构建脚本锁定 NuGet 依赖，运行合成音频测试和界面检查，最后在 `artifacts/` 生成免安装 ZIP 与 SHA-256 文件。日常开发可直接运行 `dotnet run --project src/TwinBeat.csproj`。
+打包时从 VB-Audio 官网获取两款标准版原包并校验 SHA-256。也可提前将 `VBCABLE_Driver_Pack46.zip` 和 `VoicemeeterSetup_v1130.zip` 放进 `artifacts/`。构建脚本锁定 NuGet 依赖，运行合成音频测试和界面检查，最后在 `artifacts/` 生成免安装 ZIP 与 SHA-256 文件。日常开发可直接运行 `dotnet run --project src/TwinBeat.csproj`。
 
 [贡献指南](CONTRIBUTING.md) · [测试规范](docs/testing.md) · [验收清单](docs/acceptance.md) · [AI 协作规范](AGENTS.md) · [反馈问题](https://github.com/shikelea/TwinBeat/issues/new)
 

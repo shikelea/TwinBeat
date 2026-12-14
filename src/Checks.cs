@@ -58,7 +58,15 @@ static class Checks
         Check(Device.Relay([hdmi, voice, cable], null) == cable, "prefer standard cable on first start");
         Check(Device.Relay([hdmi], null) == null && Device.Relay([], null) == null, "no automatic physical relay");
         Check(Device.Relay([hdmi, cable], hdmi.Id) == hdmi, "keep manual relay");
-        Check(!CableSetup.Valid([1, 2, 3]), "reject modified setup archive");
+        var standard = new Device("F", "Voicemeeter Input (VB-Audio Voicemeeter VAIO)", false, true);
+        Check(Device.Relay([voice, standard], null) == standard && Device.Relay([voice, standard], voice.Id) == voice,
+            "prefer main VoiceMeeter input but respect saved VAIO3");
+        Check(standard.IsVoiceMeeter && voice.IsVoiceMeeter && !cable.IsVoiceMeeter && !hdmi.IsVoiceMeeter,
+            "distinguish VoiceMeeter from VB-CABLE and physical outputs");
+        Check(!RelaySetup.Cable.Valid([1, 2, 3]) && !RelaySetup.Voice.Valid([1, 2, 3]), "reject modified setup archives");
+        Check(RelaySetup.Cable.Package != RelaySetup.Voice.Package &&
+            RelaySetup.Voice.Package.EndsWith("VoicemeeterSetup_v1130.zip") &&
+            RelaySetup.Voice.Installer == "voicemeetersetup.exe", "separate installer paths");
         Check(Device.InitialVolume(1) < Device.InitialVolume(.35f), "quiet start for high hardware volume");
         var array = new Device("mic1", "阵列麦克风", false, false);
         var usb = new Device("mic2", "USB Audio", false, false);

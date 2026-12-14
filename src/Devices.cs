@@ -32,8 +32,11 @@ record Device(string Id, string Name, bool Bluetooth, bool Virtual)
     public static Device? Third(Device[] devices, Device? a, Device? b, string? saved) =>
         devices.FirstOrDefault(d => d != a && d != b && (saved == null ? d.Bluetooth : d.Id == saved));
     public bool IsCable => Virtual && Name.Contains("CABLE Input", StringComparison.OrdinalIgnoreCase);
+    public bool IsVoiceMeeter => Virtual && Name.Contains("VoiceMeeter", StringComparison.OrdinalIgnoreCase);
     public static Device? Relay(Device[] options, string? saved) => options.FirstOrDefault(d => d.Id == saved)
-        ?? options.FirstOrDefault(d => d.IsCable) ?? options.FirstOrDefault(d => d.Virtual);
+        ?? options.FirstOrDefault(d => d.IsCable)
+        ?? options.FirstOrDefault(d => d.IsVoiceMeeter && d.Name.Contains("VoiceMeeter Input", StringComparison.OrdinalIgnoreCase))
+        ?? options.FirstOrDefault(d => d.Virtual);
     public override string ToString() => Name;
     public static Device[] List(DataFlow flow = DataFlow.Render)
     {

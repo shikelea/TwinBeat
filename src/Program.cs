@@ -12,13 +12,14 @@ static class Program
     [STAThread]
     public static int Main(string[] args)
     {
-        if (args.Contains("--verify-cable"))
+        if (args.Contains("--verify-cable") || args.Contains("--verify-voicemeeter"))
         {
             var folder = Directory.CreateTempSubdirectory("TwinBeat-check-");
             try
             {
-                var setup = CableSetup.Prepare(CableSetup.Package, folder);
-                return File.Exists(setup) && File.Exists(Path.Combine(folder.FullName, "readme.txt")) ? 0 : 1;
+                var package = args.Contains("--verify-voicemeeter") ? RelaySetup.Voice : RelaySetup.Cable;
+                var setup = package.Prepare(folder);
+                return File.Exists(setup) && (package == RelaySetup.Voice || File.Exists(Path.Combine(folder.FullName, "readme.txt"))) ? 0 : 1;
             }
             catch (Exception) { return 1; }
             finally { folder.Delete(true); }
@@ -62,6 +63,9 @@ static class Program
                 Render(trio, "preview3.png", 1044, 770);
                 trio.PreviewMic();
                 Render(trio, "preview-mic.png", 1044, 770);
+                var setup = new MainWindow(preview: true);
+                setup.PreviewSetup();
+                Render(setup, "preview-setup.png", 770, 710);
                 window.CheckControls();
                 return 0;
             }

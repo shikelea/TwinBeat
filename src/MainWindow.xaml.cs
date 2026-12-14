@@ -58,9 +58,15 @@ public partial class MainWindow : Window
     {
         checking = true;
         saveTimer.Stop();
-        if (a.Selected == null || b.Selected == null || Relay == null || InstallCable.Visibility != Visibility.Collapsed) throw new Exception("Preview devices");
+        if (a.Selected == null || b.Selected == null || Relay == null || InstallCable.Visibility != Visibility.Visible) throw new Exception("Preview devices");
         var before = Current;
         void Click(Button button) => button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Click(InstallCable);
+        if (SetupPanel.Visibility != Visibility.Visible || MainView.IsEnabled || CableChoice.IsEnabled || !VoiceChoice.IsEnabled)
+            throw new Exception("Offer VoiceMeeter alongside an existing cable");
+        Click(CloseSetup);
+        if (!MainView.IsEnabled || SetupPanel.Visibility != Visibility.Collapsed || Current != before)
+            throw new Exception("Closing setup must preserve the relay and settings");
         Click(Stereo);
         if (Current.First.Mode != Channel.SoftLeft || Current.Second.Mode != Channel.SoftRight) throw new Exception("Stereo");
         Click(AutoLevel);
@@ -75,7 +81,7 @@ public partial class MainWindow : Window
         Click(ResetButton);
         if (Current.First != new Mix() || Current.Second != new Mix() || Current.Offset != 67 || Current.MeasuredDb != -before.MeasuredDb) throw new Exception("Reset must preserve calibration");
         Busy(true);
-        if (a.Endpoint.IsEnabled || Test.IsEnabled || !Start.IsEnabled) throw new Exception("Busy");
+        if (a.Endpoint.IsEnabled || Test.IsEnabled || InstallCable.IsEnabled || !Start.IsEnabled) throw new Exception("Busy");
         Busy(false);
         var pair = Current;
         Click(Three);
@@ -135,6 +141,13 @@ public partial class MainWindow : Window
         devices = devices.Where(d => d.Bluetooth).ToArray();
         UpdateBridge(null); Change();
         if (InstallCable.Visibility != Visibility.Visible || Start.IsEnabled || !Test.IsEnabled) throw new Exception("Relay setup");
+        Click(InstallCable);
+        if (!CableChoice.IsEnabled || !VoiceChoice.IsEnabled) throw new Exception("Both installers available");
+        Click(CloseSetup);
+        devices = [.. devices, new Device("vm", "VoiceMeeter VAIO3 Input", false, true)];
+        Click(InstallCable);
+        if (!CableChoice.IsEnabled || VoiceChoice.IsEnabled) throw new Exception("Existing VoiceMeeter");
+        Click(CloseSetup);
         local = true; Change();
         if (InstallCable.Visibility != Visibility.Collapsed || Browse.Visibility != Visibility.Visible) throw new Exception("Local mode");
     }
@@ -299,24 +312,66 @@ public partial class MainWindow : Window
         if (Relay == null && options.Length > 0) Bridge.Text = "选择中转设备";
     }
     void Rescan(object s, RoutedEventArgs e) => Scan(Current);
-    async void SetupCable(object sender, RoutedEventArgs args)
+    internal void PreviewSetup()
     {
-        if (checking || active != null) return;
-        Scan(Current);
-        if (devices.Any(d => d.Virtual)) return;
-        if (!File.Exists(CableSetup.Package))
+        if (!checking) return;
+        devices = devices.Where(d => !d.Virtual).ToArray();
+        UpdateBridge(null);
+        Change();
+        OpenSetup(this, new RoutedEventArgs());
+    }
+
+    void OpenSetup(object sender, RoutedEventArgs args)
+    {
+        if (local || active != null) return;
+        Device[] available = devices;
+        if (!checking)
         {
-            ShowStatus("未找到随包驱动", "请完整解压 GitHub 发布的 win-x64.zip，保留 drivers 文件夹。");
-            return;
+            try { available = Device.List(); }
+            catch (Exception ex) { ShowStatus("读取设备失败", ex.Message); return; }
         }
-        if (MessageBox.Show(this, "打开 VB-Audio 的 VB-CABLE 安装程序？\n\n请确认管理员提示，阅读许可后点 Install Driver。安装后需手动重启电脑。若已安装，请取消并在 Windows 启用 CABLE Input。\n\nVB-CABLE 是捐赠软件，欢迎支持原作者。\nwww.vb-cable.com  ·  许可见驱动包 readme.txt", "安装系统声音中转驱动", MessageBoxButton.OKCancel, MessageBoxImage.Information, MessageBoxResult.Cancel) != MessageBoxResult.OK) return;
+        MainView.IsEnabled = false;
+        SetupPanel.Visibility = Visibility.Visible;
+        bool missing = false;
+        void Option(Button button, RelaySetup package, bool detected)
+        {
+            bool present = checking || File.Exists(package.Package);
+            missing |= !present && !detected;
+            button.IsEnabled = present && !detected;
+            button.Content = detected ? "已识别" : present ? "打开安装器" : "缺少安装包";
+            button.Background = Paint(detected ? "#DDF3EA" : present ? "#2455E6" : "#E4E9F1");
+            button.Foreground = Paint(detected ? "#12684D" : present ? "#FFFFFF" : "#47556A");
+        }
+        Option(CableChoice, RelaySetup.Cable, available.Any(d => d.IsCable));
+        Option(VoiceChoice, RelaySetup.Voice, available.Any(d => d.IsVoiceMeeter));
+        SetupHint.Text = missing ? "缺少安装包时，请完整解压发行包并保留 drivers 文件夹。" :
+            "安装需管理员确认。完成后请手动重启电脑，打开双响并刷新设备。";
+        CloseSetup.Focus();
+    }
+
+    void HideSetup(object sender, RoutedEventArgs args)
+    {
+        SetupPanel.Visibility = Visibility.Collapsed;
+        MainView.IsEnabled = true;
+        InstallCable.Focus();
+    }
+
+    async void InstallRelay(object sender, RoutedEventArgs args)
+    {
+        if (checking || active != null || local || SetupPanel.Visibility != Visibility.Visible) return;
+        var package = sender == VoiceChoice ? RelaySetup.Voice : RelaySetup.Cable;
+        string step = package == RelaySetup.Voice ? "已有任一版本的 VoiceMeeter 时，请取消安装并检查 Windows 输出设备。" :
+            "在安装器中选择 Install Driver。若显示 Remove Driver，请取消并检查设备。";
+        if (MessageBox.Show(this, $"打开 VB-Audio 的 {package.Name} 安装程序？\n\n{step}\n请确认管理员提示并阅读许可，安装后需手动重启电脑。\n\n{package.Name} 是捐赠软件，欢迎支持原作者。\n{package.Website}",
+            "安装系统声音中转驱动", MessageBoxButton.OKCancel, MessageBoxImage.Information, MessageBoxResult.Cancel) != MessageBoxResult.OK) return;
+        HideSetup(sender, args);
         IsEnabled = false;
         try
         {
-            ShowStatus("正在打开 VB-CABLE 安装程序", "安装完成前请保持此窗口打开。");
-            await CableSetup.Launch();
+            ShowStatus($"正在打开 {package.Name} 安装程序", "安装完成前请保持此窗口打开。");
+            await package.Launch();
             Scan(Current);
-            ShowStatus("安装程序已关闭", "若已安装，请重启电脑，重新打开双响并确认中转为 CABLE Input。");
+            ShowStatus("安装程序已关闭", $"若已安装，请手动重启电脑，重新打开双响并选择 {package.Endpoint}。");
         }
         catch (System.ComponentModel.Win32Exception ex) when (ex.NativeErrorCode == 1223)
         { ShowStatus("已取消安装", "可切换至「本地音乐」直接播放。"); }
@@ -431,14 +486,14 @@ public partial class MainWindow : Window
         AutoLevel.Foreground = Paint(auto ? "#12684D" : "#566376");
         AutoLevel.Background = Paint(auto ? "#DDF3EA" : "#FFFFFF");
         Select(FileTab, local, true); Select(SystemTab, !local, true);
-        bool offerSetup = !local && !devices.Any(d => d.Virtual);
-        InstallCable.Visibility = offerSetup ? Visibility.Visible : Visibility.Collapsed;
-        Bridge.Width = offerSetup ? 288 : 440;
-        Bridge.Margin = new Thickness(0, 0, offerSetup ? 152 : 0, 0);
+        InstallCable.Visibility = local ? Visibility.Collapsed : Visibility.Visible;
+        Select(InstallCable, Relay?.Virtual != true, true);
+        Bridge.Width = triple ? 440 : 288;
+        Bridge.Margin = new Thickness(0, 0, 152, 0);
         Bridge.Visibility = local || Bridge.Items.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
         Browse.Visibility = local ? Visibility.Visible : Visibility.Collapsed;
         Hint.Text = local ? "直接把音乐送到所选音箱，保留 Windows 默认输出。" :
-            offerSetup && Relay == null ? "首次转播可安装随包的 VB-CABLE，完成后重启电脑。本地音乐可直接播放。" :
+            !devices.Any(d => d.Virtual) && Relay == null ? "中转驱动可选 VB-CABLE 或 VoiceMeeter，任选其一即可。本地音乐无需安装。" :
             Relay == null ? "请把虚拟设备留作中转，输出位置选择实际音箱。" :
             Relay.Virtual ? "开始时临时把 Windows 输出切到上方设备，停止后还原。请让播放器跟随系统默认。" :
             "临时切换 Windows 默认输出，停止后还原。中转设备也会发声，请选闲置输出。";
@@ -457,7 +512,7 @@ public partial class MainWindow : Window
         Start.IsEnabled = valid && (local ? file != "" : Relay != null);
         Test.IsEnabled = Align.IsEnabled = valid;
         if (!valid) ShowStatus(triple ? "请选择三台不同的音箱" : "请选择两台不同的音箱", "连接蓝牙后，点右上角「刷新设备」。");
-        else if (!local && Relay == null) ShowStatus("需要一个中转输出", offerSetup ? "点右上角「安装中转驱动」，或手动选择闲置输出。" : "请检查音箱和中转设备的选择。");
+        else if (!local && Relay == null) ShowStatus("需要一个中转输出", "点右上角「安装中转驱动」，或手动选择闲置输出。");
         else if (local && file == "") ShowStatus("选择一首音乐", "支持 MP3、WAV、FLAC 等系统可解码的格式。");
         else if (triple) ShowStatus("三台音箱已就绪", IsLow ? "A 放左侧，B 放右侧，C 补强低音。可互换设备或单独指定声道。" :
             c.Settings().Mode == Channel.Center ? "A 放左侧，B 放右侧，C 放中间补充人声。建议先自动校准。" : "可独立设置每台音箱的声道、音量和音色。建议先自动校准。");
