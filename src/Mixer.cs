@@ -4,7 +4,7 @@ using NAudio.Dsp;
 
 namespace TwinBeat;
 
-enum Channel { Stereo, Left, Right, Mono, Bass, Main, SoftLeft, SoftRight }
+enum Channel { Stereo, Left, Right, Mono, Bass, Main, SoftLeft, SoftRight, Center }
 record Mix(Channel Mode = Channel.Stereo, int Volume = 55, int Bass = 0, int High = 0, int Delay = 0);
 
 // System audio has no reliable track IDs. Treat a sustained gap as a new
@@ -54,19 +54,70 @@ sealed class SongGain
     }
 }
 
-sealed class Timeline
+// Compare presentation positions after removing user delays. One late poll is
+// common with Bluetooth. Only a persistent difference should trigger a repair.
+sealed class ClockGuard
+{
+    long since = -1, cooldown;
+    public bool Observe(long nowMs, double spreadFrames)
+    {
+        if (nowMs < cooldown || spreadFrames < Timeline.Rate * .006)
+        {
+            since = -1;
+            return false;
+        }
+        if (since < 0) since = nowMs;
+        if (nowMs - since < 350) return false;
+        since = -1;
+        cooldown = nowMs + 2000;
+        return true;
+    }
+}
+
+sealed class Timeline(bool followPlayback = false)
 {
     public const int Rate = 48000;
     const int Size = 1 << 18;
     readonly float[] audio = new float[Size * 2];
     readonly SongGain song = new();
     public bool Normalize;
+    int quietFrames, pendingGap;
+    public bool TakeLongGap(int maxDelayMs)
+    {
+        int frames = pendingGap;
+        pendingGap = 0;
+        // The source lead is 95 ms. Leave another 155 ms of silence after
+        // the last delayed speaker before discarding queued frames.
+        return frames >= (maxDelayMs + 250) * (Rate / 1000);
+    }
+    bool heardAudio;
+    public int Revision { get; private set; }
+    public void Reanchor() => Revision++;
+    void WatchGap(float peak)
+    {
+        // Arm after 120 ms below -80 dBFS. Wait for a clear onset above -60 dBFS.
+        const int threshold = Rate * 120 / 1000;
+        if (peak <= .0001f) quietFrames = Math.Min(2 * Rate, quietFrames + 1);
+        else if (peak >= .001f)
+        {
+            if (heardAudio && quietFrames >= threshold)
+            {
+                pendingGap = quietFrames;
+                Reanchor();
+            }
+            heardAudio = true;
+            quietFrames = 0;
+        }
+        else if (quietFrames < threshold) quietFrames = 0;
+        else quietFrames = threshold;
+    }
     public long End { get; private set; }
     public void Put(float l, float r)
     {
         int i = ((int)End & (Size - 1)) * 2;
         if (!float.IsFinite(l) || !float.IsFinite(r)) l = r = 0;
 
+        if (followPlayback) WatchGap(Math.Max(Math.Abs(l), Math.Abs(r)));
         float common = song.Update(l, r, Normalize);
         audio[i] = l * common; audio[i + 1] = r * common; End++;
     }
@@ -99,7 +150,9 @@ sealed class Mixer
     Mix? previous;
     float gain, balance = 1;
     double cursor, drift;
-    int lastDelay = -1;
+    int lastDelay = -1, lastRevision = -1;
+    public double Presentation(int queued) => cursor - queued + lastDelay * (Rate / 1000);
+
 
     void Configure(Mix mix)
     {
@@ -121,9 +174,12 @@ sealed class Mixer
         // queued samples will play before this block. Keep each endpoint on the same source clock.
         double wanted = source.End - Rate * .095 - mix.Delay * 48 + queued;
         double error = wanted - cursor;
-        if (lastDelay != mix.Delay || Math.Abs(error) > Rate * .045)
+        if (lastRevision != source.Revision || lastDelay != mix.Delay || Math.Abs(error) > Rate * .045)
         {
-            cursor = wanted; drift = 0; gain = 0; lastDelay = mix.Delay;
+            // Re-align all cursors to the same source frame without flushing
+            // valid delayed music or altering EQ, volume and calibration.
+            if (lastDelay != mix.Delay || Math.Abs(error) > Rate * .045) gain = 0;
+            cursor = wanted; drift = 0; lastDelay = mix.Delay; lastRevision = source.Revision;
         }
         else drift += (error - drift) * .018;
         double step = 1 + Math.Clamp(drift / (Rate * 3), -.002, .002);
@@ -140,6 +196,7 @@ sealed class Mixer
                 case Channel.Right: l = r; break;
                 case Channel.SoftLeft: l = r = .88f * l + .12f * r; break;
                 case Channel.SoftRight: l = r = .88f * r + .12f * l; break;
+                case Channel.Center: l = r = (l + r) * .25f; break;
                 case Channel.Mono: l = r = (l + r) * .5f; break;
                 case Channel.Bass: l = r = 1.32f * sub.Low((l + r) * .5f); break;
                 case Channel.Main: l = left.Main(l); r = right.Main(r); break;
@@ -165,9 +222,48 @@ sealed class Mixer
 
 record Measurement(double DifferenceMs, double DifferenceDb, double? BassDifferenceDb);
 
+// Keep all devices streaming silence while the two-round check runs. Moving
+// the boundary for every output and the analyzer together preserves alignment.
+sealed class ProbePlan(int count)
+{
+    public const int MaxPause = Probe.DecisionPause + 72000; // up to 1.5 s extra at 48 kHz
+    public int Pause { get; private set; } = Probe.DecisionPause;
+    public int Rounds { get; private set; } = 2;
+    public bool Decided { get; private set; }
+    public int Length => Probe.Duration(count, Rounds, Pause);
+
+    public void Advance(long end, bool? retry)
+    {
+        if (Decided) return;
+        if (retry.HasValue)
+        {
+            Rounds = retry.Value ? 4 : 2;
+            Decided = true;
+            return;
+        }
+        while (end > Probe.Start(2 * count, count, Pause))
+        {
+            if (Pause >= MaxPause) throw new InvalidOperationException("等待校准数据超时，请检查麦克风后重试。");
+            Pause += 4800;
+        }
+    }
+
+    // 1–4 are timing rounds. Zero marks the single bass pass.
+    public int Stage(long frame)
+    {
+        if (frame < Probe.Start(count, count)) return 1;
+        if (frame < Probe.Start(2 * count, count, Pause)) return 2;
+        if (frame >= Probe.Start(Rounds * count, count, Pause)) return 0;
+        return frame < Probe.Start(3 * count, count, Pause) ? 3 : 4;
+    }
+    public float Signal(int position, int speaker) => Probe.Signal(position, speaker, count, Rounds, Pause);
+}
+
 static class Probe
 {
-    public const int Gap = 40800, First = 60000, Length = First + Gap * 6 + 18000;
+    // Leave room for high-latency Bluetooth devices and a 200 ms sweep.
+    public const int Gap = 48000, First = 60000, DecisionPause = 28800;
+    public const int Length = First + Gap * 6 + DecisionPause + 18000;
     static readonly float[] sweep = MakeSweep();
     static readonly float[] bass = MakeBass();
     static float[] MakeBass()
@@ -192,23 +288,55 @@ static class Probe
         }
         return samples;
     }
-    public static float Signal(int position, int speaker)
+    public static int Start(int slot, int count, int pause = DecisionPause)
+        => First + slot * Gap + (slot >= 2 * count ? pause : 0);
+    public static int Duration(int count, int rounds = 2, int pause = DecisionPause)
+        => Start(count * (rounds + 1), count, pause) + 18000;
+    public static int DecisionFrame(int count) => First + 2 * count * Gap + sweep.Length;
+    public static float Signal(int position, int speaker, int count = 2, int rounds = 2, int pause = DecisionPause)
     {
-        int offset = position - First - speaker * Gap;
-        if (offset >= 4 * Gap && offset < 4 * Gap + bass.Length) return bass[offset - 4 * Gap];
-        return offset >= 0 && offset < 4 * Gap && offset % (2 * Gap) < sweep.Length ? sweep[offset % (2 * Gap)] : 0;
+        int elapsed = position - First;
+        if (elapsed < 0) return 0;
+        if (elapsed >= 2 * count * Gap)
+        {
+            elapsed -= pause;
+            if (elapsed < 2 * count * Gap) return 0;
+        }
+        int slot = elapsed / Gap, sample = elapsed % Gap;
+        if (slot % count != speaker) return 0;
+        if (slot < rounds * count) return sample < sweep.Length ? sweep[sample] : 0;
+        return slot < (rounds + 1) * count && sample < bass.Length ? bass[sample] : 0;
     }
     public static int Estimate(float[] mic) => (int)Math.Round(Analyze(mic).DifferenceMs);
-    public static Measurement Analyze(float[] mic)
+    public static Measurement Analyze(float[] mic) => AnalyzeAll(mic, 2)[0];
+    internal static string MissingLabels(int mask, int count)
     {
-        int[] times = new int[4];
-        double[] levels = new double[6];
+        var labels = new System.Collections.Generic.List<string>();
+        for (int i = 0; i < count; i++)
+            if ((mask & ((1 << i) | (1 << (i + count)))) != 0) labels.Add(((char)('A' + i)).ToString());
+        return string.Join("、", labels);
+    }
+    public static bool NeedsRetry(float[] prefix, int count)
+    {
+        try
+        {
+            var initial = AnalyzeAll(prefix, count, includeBass: false);
+            return Array.Exists(initial, m => !double.IsFinite(m.DifferenceDb));
+        }
+        catch (InvalidOperationException) { return true; }
+    }
+
+    public static Measurement[] AnalyzeAll(float[] mic, int count, int rounds = 2, int pause = DecisionPause, bool includeBass = true)
+    {
+        int[] times = new int[rounds * count];
+        double[] levels = new double[rounds * count];
         int missing = 0;
         if (Array.TrueForAll(mic, x => Math.Abs(x) < .000001f))
             throw new InvalidOperationException("麦克风没有收到声音，请检查静音键、输入设备及麦克风权限。");
-        for (int n = 0; n < 4; n++)
+        for (int n = 0; n < times.Length; n++)
         {
-            int from = First + n * Gap - 1200, to = Math.Min(mic.Length - sweep.Length, from + Gap);
+            int origin = Start(n, count, pause);
+            int from = origin - 1200, to = Math.Min(mic.Length - sweep.Length, from + Gap);
             double best = 0, sum = 0;
             for (int k = from; k < to; k += 4)
             {
@@ -220,19 +348,62 @@ static class Probe
             if (best < .0002 || best * best < sum * 112 / Math.Max(1, to - from))
                 missing |= 1 << n;
             levels[n] = Response(mic, times[n], sweep, 360, 4);
+            times[n] -= origin;
         }
-        int a = times[1] - times[0] - Gap, b = times[3] - times[2] - Gap;
-        if (missing != 0)
-            throw new InvalidOperationException("未能识别全部测试音。请靠近音箱或关闭麦克风降噪。");
-        if (Math.Abs(a - b) > 48 * 6 || Math.Abs(a) > 48 * 500 || Math.Abs(times[2] - times[0] - 2 * Gap) > 48 * 12 ||
-            Math.Abs(times[3] - times[1] - 2 * Gap) > 48 * 12) throw new InvalidOperationException("两次测量差异较大，请在安静环境重试。");
-        for (int i = 0; i < 2; i++)
-            levels[i + 4] = Response(mic, times[i + 2] + 2 * Gap, bass, 2200, 16);
-        double diff = Ratio(levels[0] + levels[2], levels[1] + levels[3]);
-        double repeatError = Math.Abs(Ratio(levels[0], levels[1]) - Ratio(levels[2], levels[3]));
-        if (repeatError > 4 || Array.Exists(levels[..4], p => p <= 0)) diff = double.NaN;
-        double? sub = levels[4] > 0 && levels[5] > 0 ? Ratio(levels[4], levels[5]) : null;
-        return new Measurement((a + b) / 96d, diff, sub);
+
+        // Require the final round to agree with a previous complete round. Prefer
+        // the most recent confirmation, so a transient at Bluetooth startup can settle.
+        int last = (rounds - 1) * count;
+        int mask = (1 << count) - 1;
+        string? failure = null;
+        Measurement[]? chosen = null;
+        for (int prev = last - count; prev >= 0; prev -= count)
+        {
+            int absent = (missing >> last) & mask;
+            if (absent == 0) absent = (missing >> prev) & mask;
+            if (absent != 0)
+            {
+                failure ??= $"未识别音箱 {MissingLabels(absent, count)} 的测试音。请检查音箱是否发声，或换用其他麦克风。";
+                continue;
+            }
+            string? mismatch = null;
+            for (int i = 0; i < count; i++)
+            {
+                int spread = Math.Abs(times[last + i] - times[prev + i]);
+                if (spread > 48 * 12)
+                    mismatch ??= $"音箱 {(char)('A' + i)} 两轮延迟相差 {spread / 48d:F1} ms。请检查该音箱的蓝牙连接。";
+            }
+            var results = new Measurement[count - 1];
+            for (int i = 1; i < count; i++)
+            {
+                int a = times[prev + i] - times[prev], b = times[last + i] - times[last];
+                if (Math.Max(Math.Abs(a), Math.Abs(b)) > 48 * 500)
+                    mismatch ??= $"音箱 A 与 {(char)('A' + i)} 时差超过 500 ms，超出可补偿范围。";
+                else if (Math.Abs(a - b) > 48 * 6)
+                    mismatch ??= $"音箱 A 与 {(char)('A' + i)} 的相对时差变化了 {Math.Abs(a - b) / 48d:F1} ms。请检查蓝牙连接。";
+                double diff = Ratio(levels[prev] + levels[last], levels[prev + i] + levels[last + i]);
+                double error = Math.Abs(Ratio(levels[prev], levels[prev + i]) - Ratio(levels[last], levels[last + i]));
+                if (error > 4 || Math.Min(levels[prev], levels[last]) <= 0 || Math.Min(levels[prev + i], levels[last + i]) <= 0)
+                    diff = double.NaN;
+                results[i - 1] = new Measurement((a + b) / 96d, diff, null);
+            }
+            if (mismatch != null) { failure ??= mismatch; continue; }
+            chosen ??= results;
+            if (Array.TrueForAll(results, r => double.IsFinite(r.DifferenceDb))) { chosen = results; break; }
+        }
+        if (chosen == null) throw new InvalidOperationException(failure);
+        if (includeBass)
+        {
+            double BassAt(int i) => Response(mic, Start(rounds * count + i, count, pause) + times[last + i], bass, 2200, 16);
+            double reference = BassAt(0);
+            for (int i = 1; i < count; i++)
+            {
+                double power = BassAt(i);
+                if (reference > 0 && power > 0)
+                    chosen[i - 1] = chosen[i - 1] with { BassDifferenceDb = Ratio(reference, power) };
+            }
+        }
+        return chosen;
     }
     static double Ratio(double x, double y) => 10 * Math.Log10((y + 1e-15) / (x + 1e-15));
     // Integrate the matched-filter energy around the direct sound. Background

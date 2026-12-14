@@ -36,21 +36,32 @@ static class Program
             try
             {
                 var window = new MainWindow(preview: true);
-                var view = (FrameworkElement)window.Content;
-                view.Measure(new Size(770, 710));
-                view.Arrange(new Rect(0, 0, 770, 710));
-                view.UpdateLayout();
-                var png = new System.Windows.Media.Imaging.RenderTargetBitmap(770, 710, 96, 96, System.Windows.Media.PixelFormats.Pbgra32);
-                var visual = new System.Windows.Media.DrawingVisual();
-                using (var dc = visual.RenderOpen())
+                static void Render(MainWindow window, string path, int width, int height)
                 {
-                    dc.DrawRectangle(window.Background, null, new Rect(0, 0, 770, 710));
-                    dc.DrawRectangle(new System.Windows.Media.VisualBrush(view) { Stretch = System.Windows.Media.Stretch.None, ViewboxUnits = System.Windows.Media.BrushMappingMode.Absolute, Viewbox = new Rect(0, 0, 770, 710) }, null, new Rect(0, 0, 770, 710));
+                    var view = (FrameworkElement)window.Content;
+                    var rect = new Rect(0, 0, width, height);
+                    view.Measure(rect.Size);
+                    view.Arrange(rect);
+                    view.UpdateLayout();
+                    var png = new System.Windows.Media.Imaging.RenderTargetBitmap(width, height, 96, 96, System.Windows.Media.PixelFormats.Pbgra32);
+                    var visual = new System.Windows.Media.DrawingVisual();
+                    using (var dc = visual.RenderOpen())
+                    {
+                        dc.DrawRectangle(window.Background, null, rect);
+                        dc.DrawRectangle(new System.Windows.Media.VisualBrush(view) { Stretch = System.Windows.Media.Stretch.None, ViewboxUnits = System.Windows.Media.BrushMappingMode.Absolute, Viewbox = rect }, null, rect);
+                    }
+                    png.Render(visual);
+                    var encoder = new System.Windows.Media.Imaging.PngBitmapEncoder();
+                    encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(png));
+                    using var output = File.Create(path);
+                    encoder.Save(output);
                 }
-                png.Render(visual);
-                var encoder = new System.Windows.Media.Imaging.PngBitmapEncoder();
-                encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(png));
-                using var output = File.Create("preview.png"); encoder.Save(output);
+                Render(window, "preview.png", 770, 710);
+                var trio = new MainWindow(preview: true);
+                trio.PreviewTrio();
+                Render(trio, "preview3.png", 1044, 770);
+                trio.PreviewMic();
+                Render(trio, "preview-mic.png", 1044, 770);
                 window.CheckControls();
                 return 0;
             }

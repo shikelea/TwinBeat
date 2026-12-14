@@ -22,7 +22,7 @@ class Speaker
     public Mix Settings(int delay = 0) => new((Channel)Math.Max(Mode.SelectedIndex, 0), (int)Volume.Value, (int)Bass.Value, (int)Treble.Value, delay);
     public void Apply(Mix m)
     {
-        Mode.SelectedIndex = Math.Clamp((int)m.Mode, 0, 7);
+        Mode.SelectedIndex = Math.Clamp((int)m.Mode, 0, (int)Channel.Center);
         Volume.Value = m.Volume; Bass.Value = m.Bass; Treble.Value = m.High;
     }
 
@@ -36,16 +36,16 @@ class Speaker
         foreach (var (size, fill) in new[] { (50, pale), (39, color), (31, "#192331"), (20, "#38475D"), (13, pale) })
             cone.Children.Add(new Ellipse { Width = size, Height = size, Fill = Paint(fill) });
         header.Children.Add(cone);
-        var title = new StackPanel { Margin = new Thickness(63, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
+        var title = new StackPanel { Margin = new Thickness(59, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
         title.Children.Add(new TextBlock { Text = "音箱 " + key, FontWeight = FontWeights.Bold, FontSize = 17 });
         var meter = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 6, 0, 0) };
         for (int i = 0; i < bars.Length; i++)
         {
-            bars[i] = new Rectangle { Width = 6, Height = 6, RadiusX = 1.5, RadiusY = 1.5, Fill = tint, Opacity = .22, Margin = new Thickness(0, 0, 2, 0) };
+            bars[i] = new Rectangle { Width = 4, Height = 6, RadiusX = 1.5, RadiusY = 1.5, Fill = tint, Opacity = .22, Margin = new Thickness(0, 0, 2, 0) };
             meter.Children.Add(bars[i]);
         }
         title.Children.Add(meter); header.Children.Add(title);
-        Mode.ItemsSource = new[] { "立体声", "仅左声道", "仅右声道", "合并单声道", "低音补强", "主箱保低频", "自然左声道", "自然右声道" };
+        Mode.ItemsSource = new[] { "立体声", "仅左声道", "仅右声道", "合并单声道", "低音补强", "主箱保低频", "自然左声道", "自然右声道", "中置补声" };
         Mode.Width = 127; Mode.HorizontalAlignment = HorizontalAlignment.Right;
         Mode.Background = Paint(pale);
         Mode.SelectedIndex = 0;

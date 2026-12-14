@@ -58,8 +58,9 @@
    </ControlTemplate></Setter.Value></Setter>
   </Style>
  </Window.Resources>
- <Viewbox Stretch="Uniform">
-  <StackPanel Width="730" Margin="22,15">
+ <Grid>
+ <Viewbox x:Name="MainView" Stretch="Uniform">
+  <StackPanel x:Name="PanelBody" Width="730" Margin="22,15">
    <Grid Height="52" Margin="0,0,0,14">
     <StackPanel Orientation="Horizontal">
      <Border Width="44" Height="44" Background="#192331" CornerRadius="14">
@@ -69,6 +70,13 @@
      <TextBlock Text="TwinBeat" FontSize="18" FontFamily="Segoe UI Semibold" Foreground="#737F90" VerticalAlignment="Center" Margin="0,4,0,0"/>
     </StackPanel>
     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+     <TextBlock Text="音箱数量" Foreground="{StaticResource Gray}" VerticalAlignment="Center" Margin="0,0,10,0"/>
+     <Border Background="#E4E9F1" CornerRadius="11" Padding="3" VerticalAlignment="Center" Margin="0,0,12,0">
+      <StackPanel Orientation="Horizontal">
+       <Button x:Name="Two" Content="2 台" Height="31" Click="ChooseCount"/>
+       <Button x:Name="Three" Content="3 台" Height="31" Click="ChooseCount"/>
+      </StackPanel>
+     </Border>
      <Button x:Name="Bluetooth" Content="蓝牙设置" Background="Transparent" Foreground="{StaticResource Gray}" Click="OpenBluetooth"/>
      <Button x:Name="Refresh" Content="刷新设备" Click="Rescan"/>
     </StackPanel>
@@ -94,13 +102,15 @@
      <Button x:Name="Low" Content="主箱 + 低音" Click="Preset"/>
     </StackPanel>
     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-     <Button x:Name="Songs" Content="歌曲均衡 · 关" Click="ToggleSongs" Margin="0,0,8,0" ToolTip="两台一起缓慢调整，减小歌曲间的音量差。系统声音按长时间平均值和静音间隔估算。"/>
+     <Button x:Name="Songs" Content="歌曲均衡 · 关" Click="ToggleSongs" Margin="0,0,8,0" ToolTip="全部音箱一起缓慢调整，减小歌曲间的音量差。系统声音按长时间平均值和静音间隔估算。"/>
      <Button x:Name="Swap" Content="⇄  互换音箱" Click="SwapDevices"/>
+     <Button x:Name="SwapBC" Content="⇄  B / C" Click="SwapDevices" Margin="6,0,0,0" Visibility="Collapsed" ToolTip="交换 B 和 C 的设备，保留各自声道"/>
      <Button x:Name="ResetButton" Content="重置" ToolTip="重置音量、音色和播放模式，保留校准结果" Background="Transparent" Click="Reset" Foreground="{StaticResource Gray}"/>
     </StackPanel>
    </Grid>
    <Grid>
-    <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="14"/><ColumnDefinition/></Grid.ColumnDefinitions>
+    <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="14"/><ColumnDefinition/><ColumnDefinition x:Name="SpaceC" Width="0"/><ColumnDefinition x:Name="ColumnC" Width="0"/></Grid.ColumnDefinitions>
+    <Border x:Name="CardC" Grid.Column="4" Background="White" CornerRadius="18" Padding="18,16" Visibility="Collapsed"/>
     <Border x:Name="CardA" Background="White" CornerRadius="18" Padding="18,16"/>
     <Border x:Name="CardB" Grid.Column="2" Background="White" CornerRadius="18" Padding="18,16"/>
    </Grid>
@@ -108,18 +118,27 @@
     <Grid>
      <Grid.ColumnDefinitions><ColumnDefinition Width="82"/><ColumnDefinition/><ColumnDefinition Width="70"/><ColumnDefinition Width="122"/></Grid.ColumnDefinitions>
      <TextBlock Text="总音量" FontSize="16" FontWeight="Bold" VerticalAlignment="Center"/>
-     <Slider Grid.Column="1" x:Name="GroupVolume" AutomationProperties.Name="两台音箱总音量" Minimum="0" Maximum="100" Value="55" Foreground="#2455E6" ValueChanged="Timing" ToolTip="同步调节两台音箱，保留左右平衡。"/>
+     <Slider Grid.Column="1" x:Name="GroupVolume" AutomationProperties.Name="全部音箱总音量" Minimum="0" Maximum="100" Value="55" Foreground="#2455E6" ValueChanged="Timing" ToolTip="同步调节所有音箱，保留左右平衡。"/>
      <TextBlock Grid.Column="2" x:Name="GroupLabel" FontWeight="Bold" VerticalAlignment="Center" HorizontalAlignment="Center"/>
-     <Button Grid.Column="3" x:Name="AutoLevel" Content="自动平衡 · 开" Click="ToggleAuto" ToolTip="按校准结果降低更响的一台。首次使用时先根据设备音量估算。"/>
+     <Button Grid.Column="3" x:Name="AutoLevel" Content="自动平衡 · 开" Click="ToggleAuto" ToolTip="按校准结果降低偏响的音箱。首次使用时先根据设备音量估算。"/>
     </Grid>
    </Border>
    <Border Background="White" CornerRadius="16" Padding="18,10" Margin="0,10,0,0">
     <Grid>
      <Grid.ColumnDefinitions><ColumnDefinition Width="105"/><ColumnDefinition/><ColumnDefinition Width="98"/><ColumnDefinition Width="80"/></Grid.ColumnDefinitions>
-     <StackPanel VerticalAlignment="Center"><TextBlock Text="同步微调" FontWeight="Bold"/><TextBlock x:Name="OffsetLabel" FontSize="12" Foreground="{StaticResource Gray}" Margin="0,3,0,0"/></StackPanel>
+     <StackPanel VerticalAlignment="Center"><TextBlock x:Name="TimingTitle" Text="同步微调" FontWeight="Bold"/><TextBlock x:Name="OffsetLabel" FontSize="12" Foreground="{StaticResource Gray}" Margin="0,3,0,0"/></StackPanel>
      <Grid Grid.Column="1" Margin="2,0,16,0"><Rectangle Width="2" Height="18" Fill="#CAD2DC"/><Slider x:Name="Offset" Foreground="#26364D" Minimum="-500" Maximum="500" TickFrequency="1" LargeChange="10" ValueChanged="Timing" ToolTip="左移让 A 晚响，右移让 B 晚响。方向键每次调 1 毫秒，双击归零。"/></Grid>
      <Button Grid.Column="2" x:Name="Test" Content="听节拍" Background="#F1F4F8" Click="TestClick" Margin="0,0,10,0"/>
+     <Button Grid.Column="2" x:Name="SyncNow" Content="重新同步" Visibility="Collapsed" Background="#E6EDFF" Foreground="#2455E6" Padding="6,0" ToolTip="一起重置各路播放缓冲，保留校准和音量。可能短暂断音。" Click="SyncClick" Margin="0,0,10,0"/>
      <Button Grid.Column="3" x:Name="Align" Content="自动校准" Padding="6,0" Background="#E2F6EE" Foreground="#12684D" Click="Calibrate"/>
+    </Grid>
+   </Border>
+   <Border x:Name="TimingC" Background="White" CornerRadius="16" Padding="18,8" Margin="0,6,0,0" Visibility="Collapsed">
+    <Grid>
+     <Grid.ColumnDefinitions><ColumnDefinition Width="105"/><ColumnDefinition/><ColumnDefinition Width="178"/></Grid.ColumnDefinitions>
+     <StackPanel VerticalAlignment="Center"><TextBlock Text="同步微调 · C" FontWeight="Bold"/><TextBlock x:Name="OffsetCLabel" FontSize="12" Foreground="{StaticResource Gray}" Margin="0,3,0,0"/></StackPanel>
+     <Grid Grid.Column="1" Margin="2,0,16,0"><Rectangle Width="2" Height="18" Fill="#CAD2DC"/><Slider x:Name="OffsetC" AutomationProperties.Name="C 相对 A 的延迟" Foreground="#16866C" Minimum="-500" Maximum="500" TickFrequency="1" LargeChange="10" ValueChanged="Timing" ToolTip="以 A 为基准，左移让 C 提前，右移让 C 晚响。双击归零。"/></Grid>
+     <TextBlock Grid.Column="2" Text="以 A 为基准 · 双击归零" Foreground="{StaticResource Gray}" VerticalAlignment="Center" HorizontalAlignment="Center"/>
     </Grid>
    </Border>
    <Grid Margin="2,17,0,0" Height="54">
@@ -132,4 +151,67 @@
    </Grid>
   </StackPanel>
  </Viewbox>
+ <Grid x:Name="MicPanel" Visibility="Collapsed" Background="#820F1A2B" KeyboardNavigation.TabNavigation="Cycle">
+  <Viewbox Stretch="Uniform" StretchDirection="DownOnly" Margin="12">
+   <Border CornerRadius="20" Background="White" Padding="26,22" Width="584">
+    <StackPanel>
+     <Grid>
+      <TextBlock Text="自动校准" FontSize="22" FontWeight="Bold" VerticalAlignment="Center"/>
+      <Button x:Name="CloseMic" Content="关闭" HorizontalAlignment="Right" Background="#F1F4F8" Foreground="#47556A" Click="CloseCalibration"/>
+     </Grid>
+     <TextBlock x:Name="MicIntro" Margin="0,8,0,18" Foreground="#47556A" TextWrapping="Wrap"/>
+     <Grid>
+      <Grid.ColumnDefinitions><ColumnDefinition Width="72"/><ColumnDefinition/><ColumnDefinition Width="74"/></Grid.ColumnDefinitions>
+      <TextBlock Text="麦克风" FontWeight="SemiBold" VerticalAlignment="Center"/>
+      <ComboBox x:Name="MicChoice" Grid.Column="1" AutomationProperties.Name="校准麦克风" SelectionChanged="MicChanged"/>
+      <Button Grid.Column="2" x:Name="RefreshMic" Content="刷新" Margin="8,0,0,0" Background="#F1F4F8" Click="RefreshMics"/>
+     </Grid>
+     <Grid Margin="0,12,0,10">
+      <Grid.ColumnDefinitions><ColumnDefinition Width="72"/><ColumnDefinition/><ColumnDefinition Width="86"/><ColumnDefinition Width="102"/></Grid.ColumnDefinitions>
+      <TextBlock Text="输入电平" VerticalAlignment="Center" Foreground="#47556A"/>
+      <Border Grid.Column="1" Background="#E5EBF2" Height="10" CornerRadius="5" VerticalAlignment="Center">
+       <Border x:Name="MeterFill" Background="#178463" CornerRadius="5" RenderTransformOrigin="0,0.5">
+        <Border.RenderTransform><ScaleTransform x:Name="InputScale" ScaleX="0"/></Border.RenderTransform>
+       </Border>
+      </Border>
+      <TextBlock x:Name="InputLabel" Grid.Column="2" Text="未启用" VerticalAlignment="Center" HorizontalAlignment="Center" FontSize="12" FontWeight="SemiBold"/>
+      <Button Grid.Column="3" x:Name="ListenMic" Content="检测输入" Background="#E2F6EE" Foreground="#12684D" Click="TestMic" ToolTip="只检测输入电平，不播放测试音。15 秒后自动停止。"/>
+     </Grid>
+     <TextBlock x:Name="MicHint" Foreground="#566376" MinHeight="38" TextWrapping="Wrap" FontSize="13"/>
+     <Border Background="#F3F6FA" CornerRadius="13" Padding="14,10" Margin="0,6,0,14">
+      <Grid>
+       <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="88"/><ColumnDefinition Width="96"/><ColumnDefinition Width="94"/></Grid.ColumnDefinitions>
+       <Grid.RowDefinitions><RowDefinition Height="25"/><RowDefinition Height="32"/><RowDefinition Height="32"/><RowDefinition x:Name="MicRowC" Height="32"/></Grid.RowDefinitions>
+       <Grid.Resources><Style TargetType="TextBlock"><Setter Property="VerticalAlignment" Value="Center"/><Setter Property="TextTrimming" Value="CharacterEllipsis"/></Style></Grid.Resources>
+       <TextBlock Text="音箱" Foreground="#657286" FontSize="12"/>
+       <TextBlock Grid.Column="1" Text="延迟补偿" Foreground="#657286" FontSize="12" HorizontalAlignment="Right"/>
+       <TextBlock Grid.Column="2" Text="平衡补偿" Foreground="#657286" FontSize="12" HorizontalAlignment="Right"/>
+       <TextBlock Grid.Column="3" Text="低音相对 A" Foreground="#657286" FontSize="12" HorizontalAlignment="Right"/>
+       <TextBlock x:Name="NameA" Grid.Row="1" Foreground="#2455E6" FontWeight="SemiBold"/>
+       <TextBlock x:Name="NameB" Grid.Row="2" Foreground="#B75416" FontWeight="SemiBold"/>
+       <TextBlock x:Name="NameC" Grid.Row="3" Foreground="#12684D" FontWeight="SemiBold"/>
+       <TextBlock x:Name="DelayA" Grid.Row="1" Grid.Column="1" HorizontalAlignment="Right"/>
+       <TextBlock x:Name="DelayB" Grid.Row="2" Grid.Column="1" HorizontalAlignment="Right"/>
+       <TextBlock x:Name="DelayC" Grid.Row="3" Grid.Column="1" HorizontalAlignment="Right"/>
+       <TextBlock x:Name="GainA" Grid.Row="1" Grid.Column="2" HorizontalAlignment="Right"/>
+       <TextBlock x:Name="GainB" Grid.Row="2" Grid.Column="2" HorizontalAlignment="Right"/>
+       <TextBlock x:Name="GainC" Grid.Row="3" Grid.Column="2" HorizontalAlignment="Right"/>
+       <TextBlock x:Name="SubA" Grid.Row="1" Grid.Column="3" HorizontalAlignment="Right"/>
+       <TextBlock x:Name="SubB" Grid.Row="2" Grid.Column="3" HorizontalAlignment="Right"/>
+       <TextBlock x:Name="SubC" Grid.Row="3" Grid.Column="3" HorizontalAlignment="Right"/>
+      </Grid>
+     </Border>
+     <Grid>
+      <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="154"/></Grid.ColumnDefinitions>
+      <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
+       <TextBlock x:Name="MicStatus" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,0,0,3"/>
+       <TextBlock Text="仅在检测或测量时使用麦克风，声音不保存、不上传。" FontSize="12" Foreground="#657286" TextWrapping="Wrap"/>
+      </StackPanel>
+      <Button x:Name="RunMic" Grid.Column="1" Content="开始校准" Background="#2455E6" Foreground="White" FontWeight="Bold" Height="44" Click="RunCalibration"/>
+     </Grid>
+    </StackPanel>
+   </Border>
+  </Viewbox>
+ </Grid>
+ </Grid>
 </Window>

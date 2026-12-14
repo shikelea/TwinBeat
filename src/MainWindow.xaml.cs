@@ -13,15 +13,24 @@ using static TwinBeat.Speaker;
 
 namespace TwinBeat;
 
-record Preferences(string? A, string? B, string? Bridge, Mix First, Mix Second, int Offset, bool Auto = true, double? MeasuredDb = null, int Version = 0, int Group = 55, double? BassDb = null, bool Normalize = false);
+record Preferences(string? A, string? B, string? Bridge, Mix First, Mix Second, int Offset, bool Auto = true, double? MeasuredDb = null, int Version = 0, int Group = 55, double? BassDb = null, bool Normalize = false,
+    string? C = null, Mix? Third = null, int OffsetC = 0, double? MeasuredC = null, double? BassC = null);
+record LayoutChoice(int Count);
 
 public partial class MainWindow : Window
 {
-    readonly Speaker a, b;
+    readonly Speaker a, b, c;
+    bool triple;
+    Preferences? pairProfile, trioProfile;
+    double? measuredC, bassC;
+    string? oldC;
+    bool Valid => a.Selected != null && b.Selected != null && a.Selected != b.Selected &&
+        (!triple || (c.Selected != null && c.Selected != a.Selected && c.Selected != b.Selected));
     readonly DispatcherTimer meter = new() { Interval = TimeSpan.FromMilliseconds(55) };
     readonly DispatcherTimer saveTimer = new() { Interval = TimeSpan.FromMilliseconds(650) };
     bool checking;
     Engine? active;
+    int lastSync;
     bool changing = true, local, closing;
     bool auto = true;
     double? measuredDb, bassDb;
@@ -31,8 +40,19 @@ public partial class MainWindow : Window
     Device? Relay => Bridge.SelectedItem as Device;
     internal void ResumeSystem()
     {
-        if (Start.IsEnabled && Relay is { Virtual: true } && a.Selected is { Bluetooth: true } && b.Selected is { Bluetooth: true })
+        if (Start.IsEnabled && Relay is { Virtual: true } && a.Selected is { Bluetooth: true } && b.Selected is { Bluetooth: true } && (!triple || c.Selected is { Bluetooth: true }))
             Play(Source.System, Relay.Id);
+    }
+    internal void PreviewTrio()
+    {
+        if (!checking) return;
+        LoadLayout(true);
+        Preset(Low, new RoutedEventArgs());
+    }
+    internal void PreviewMic()
+    {
+        if (!checking) return;
+        Calibrate(this, new RoutedEventArgs());
     }
     internal void CheckControls()
     {
@@ -57,6 +77,58 @@ public partial class MainWindow : Window
         Busy(true);
         if (a.Endpoint.IsEnabled || Test.IsEnabled || !Start.IsEnabled) throw new Exception("Busy");
         Busy(false);
+        var pair = Current;
+        Click(Three);
+        if (!Valid || !triple || Current.C != "c" || Current.Offset != pair.Offset || Current.Group > 35 ||
+            CardC.Visibility != Visibility.Visible || Bridge.Items.Contains(c.Selected)) throw new Exception("Add C");
+        Click(Stereo);
+        if (c.Settings().Mode != Channel.Center || a.Settings().Mode != Channel.SoftLeft || b.Settings().Mode != Channel.SoftRight) throw new Exception("Center");
+        Click(Low);
+        if (!IsLow) throw new Exception("2.1");
+        Click(Both);
+        if (c.Settings().Mode != Channel.Stereo || a.Settings().Mode != Channel.Stereo || b.Settings().Mode != Channel.Stereo) throw new Exception("All speakers");
+        Click(Low);
+        Busy(true);
+        if (c.Endpoint.IsEnabled || Two.IsEnabled || SwapBC.IsEnabled) throw new Exception("Busy trio");
+        Busy(false);
+        c.Endpoint.SelectedItem = b.Selected;
+        if (Start.IsEnabled || Align.IsEnabled) throw new Exception("Duplicate C");
+        c.Endpoint.SelectedItem = devices.First(d => d.Id == "c");
+        c.Bass.Value = 4; OffsetC.Value = -12; measuredC = 2; measuredDb = -1;
+        Click(SwapBC);
+        if (Current.B != "c" || Current.Offset != -12 || Current.OffsetC != 67 || Current.Second.Bass != 4 || !IsLow) throw new Exception("Swap B/C");
+        Click(Swap);
+        if (Current.Offset != 12 || Current.OffsetC != 79 || measuredC != -3 || measuredDb != -2) throw new Exception("Rebase A");
+        Click(Align);
+        if (MicPanel.Visibility != Visibility.Visible || MainView.IsEnabled || SelectedMic?.Id != "array" || active != null)
+            throw new Exception("Microphone panel must open idle");
+        MicChoice.SelectedIndex = 1; Click(RefreshMic);
+        if (SelectedMic?.Id != "usb" || MicRowC.Height.Value == 0 || DelayC.Text != "79 ms" || GainC.Text == "未测")
+            throw new Exception("Trio calibration results");
+        SetMicState(Source.MicCheck); UpdateMeter(.1f);
+        if (InputLabel.Text != "-20 dBFS" || MicChoice.IsEnabled || !RunMic.IsEnabled) throw new Exception("Meter");
+        SetMicState(Source.Calibrate);
+        if (!MicStatus.Text.Contains("1 / 2") || !ProgressText(3).Contains("3 / 4") ||
+            !ProgressText(4).Contains("补测") || !ProgressText(0).Contains("低音") || ListenMic.IsEnabled)
+            throw new Exception("Adaptive calibration progress");
+        SetMicState(null); Click(CloseMic);
+        if (!MainView.IsEnabled || MicPanel.Visibility != Visibility.Collapsed) throw new Exception("Close mic");
+        active = new Engine("a", "b", Source.System, "relay", "c");
+        Busy(true);
+        if (Test.Visibility != Visibility.Collapsed || SyncNow.Visibility != Visibility.Visible || !SyncNow.IsEnabled)
+            throw new Exception("Sync action");
+        Click(SyncNow);
+        active = null; Busy(false); Change();
+        if (SyncNow.Visibility != Visibility.Collapsed || !Test.IsEnabled) throw new Exception("Restore beat");
+        var trio = Current;
+        Click(Two);
+        Click(Align);
+        if (MicRowC.Height.Value != 0 || SelectedMic?.Id != "usb") throw new Exception("Pair calibration results");
+        Click(CloseMic);
+        if (Current != pair || CardC.Visibility != Visibility.Collapsed) throw new Exception("Restore pair");
+        Click(Three);
+        if (Current != trio) throw new Exception("Restore trio");
+        Click(Two);
         b.Endpoint.SelectedItem = a.Selected;
         if (Start.IsEnabled) throw new Exception("Duplicate");
         b.Endpoint.SelectedItem = devices.First(d => d.Bluetooth && d != a.Selected);
@@ -66,16 +138,25 @@ public partial class MainWindow : Window
         local = true; Change();
         if (InstallCable.Visibility != Visibility.Collapsed || Browse.Visibility != Visibility.Visible) throw new Exception("Local mode");
     }
-    Preferences Current => new(a.Selected?.Id ?? oldA, b.Selected?.Id ?? oldB, Relay?.Id, a.Settings(), b.Settings(), (int)Offset.Value, auto, measuredDb, 2, (int)GroupVolume.Value, bassDb, normalize);
+    Preferences Current => new(a.Selected?.Id ?? oldA, b.Selected?.Id ?? oldB, Relay?.Id, a.Settings(), b.Settings(),
+        (int)Offset.Value, auto, measuredDb, 3, (int)GroupVolume.Value, bassDb, normalize,
+        triple ? c.Selected?.Id ?? oldC : null, triple ? c.Settings() : null, (int)OffsetC.Value, measuredC, bassC);
     void SaveSettings()
     {
         saveTimer.Stop();
+        if (!Valid) return;
         var prefs = Current;
-        if (checking || prefs.A == prefs.B || prefs.A == null || prefs.B == null || a.Selected == null || b.Selected == null) return;
-        try { Storage.Save("settings.json", prefs); }
+        if (triple) trioProfile = prefs; else pairProfile = prefs;
+        if (checking) return;
+        try
+        {
+            Storage.Save(triple ? "settings3.json" : "settings.json", prefs);
+            Storage.Save("layout.json", new LayoutChoice(triple ? 3 : 2));
+        }
         catch (Exception ex) { ShowStatus("设置保存失败", ex.Message); }
     }
-    bool IsLow => (a.Mode.SelectedIndex, b.Mode.SelectedIndex) is (5, 4) or (4, 5);
+    bool IsLow => triple ? a.Settings().Mode == Channel.SoftLeft && b.Settings().Mode == Channel.SoftRight && c.Settings().Mode == Channel.Bass
+        : (a.Mode.SelectedIndex, b.Mode.SelectedIndex) is (5, 4) or (4, 5);
 
     public MainWindow(bool preview = false)
     {
@@ -85,38 +166,108 @@ public partial class MainWindow : Window
         Width = Math.Min(Width, SystemParameters.WorkArea.Width - 12);
         a = new Speaker(CardA, "A", "#3062E8", "#E6EDFF", Change);
         b = new Speaker(CardB, "B", "#EA7732", "#FFF0E4", Change);
+        c = new Speaker(CardC, "C", "#16866C", "#DCF5EC", Change);
+        OffsetC.MouseDoubleClick += (_, _) => OffsetC.Value = 0;
         Offset.MouseDoubleClick += (_, _) => Offset.Value = 0;
         meter.Tick += (_, _) =>
         {
-            a.Level(active?.LevelA ?? 0); b.Level(active?.LevelB ?? 0);
+            if (active is { Mode: Source.MicCheck or Source.Calibrate } probe) UpdateMeter(probe.InputPeak);
+            if (active is { Mode: Source.Calibrate, Stopping: false } measurement)
+                MicStatus.Text = ProgressText(measurement.ProbeStage);
+            a.Level(active?.LevelA ?? 0); b.Level(active?.LevelB ?? 0); c.Level(active?.LevelC ?? 0);
+            if (active is { Mode: Source.System } system && system.SyncCount != lastSync)
+            {
+                lastSync = system.SyncCount;
+                ShowStatus("正在转播系统声音", "音箱已重新对齐，保留当前校准。");
+            }
             if (active is { Master: >= 0 } p)
             {
                 string level = auto ? $"{(measuredDb == null ? "估算" : "实测")}平衡  {(p.Correction > 0 ? "B" : "A")} −{Math.Abs(p.Correction):0.0} dB" : "手动平衡";
+                if (triple) level = auto ? (measuredC.HasValue && measuredDb.HasValue ? "三箱实测平衡" : "三箱估算平衡") : "手动平衡";
                 Detail.Text = $"中转音量 {p.Master:P0}   ·   {level}   ·   可用键盘音量键调节";
-                Detail.ToolTip = "Windows 音量键调节中转设备。两台音箱的硬件音量保持不变。";
+                Detail.ToolTip = "Windows 音量键调节中转设备。音箱的硬件音量保持不变。";
             }
         };
         // The documentation preview must never disclose the machine's devices or preferences.
-        var saved = preview ? new Preferences("a", "b", "relay",
+        pairProfile = preview ? new Preferences("a", "b", "relay",
             new Mix(Channel.SoftLeft), new Mix(Channel.SoftRight), 24, MeasuredDb: 2.5, Version: 2)
             : Storage.Load<Preferences>("settings.json");
-        if (saved?.First != null && saved.Second != null)
-        {
-            a.Apply(saved.First); b.Apply(saved.Second); Offset.Value = saved.Offset;
-            auto = saved.Version == 0 || saved.Auto;
-            measuredDb = saved.MeasuredDb;
-            bassDb = saved.BassDb; normalize = saved.Normalize;
-            GroupVolume.Value = saved.Version < 2 ? 55 : saved.Group;
-            if (saved.Version == 0 && saved.First.Mode == Channel.Left && saved.Second.Mode == Channel.Right)
-            { a.Mode.SelectedIndex = 6; b.Mode.SelectedIndex = 7; }
-        }
+        trioProfile = preview ? null : Storage.Load<Preferences>("settings3.json");
         saveTimer.Tick += (_, _) => SaveSettings();
-        Scan(saved);
+        int? count = preview ? 2 : Storage.Load<LayoutChoice>("layout.json")?.Count;
+        try { LoadLayout(count == 3 || (count == null && Device.List().Count(d => d.Bluetooth) >= 3)); }
+        catch (Exception ex) { ShowStatus("读取设备失败", ex.Message); }
         Closing += (_, e) =>
         {
             if (active != null) { closing = true; e.Cancel = true; Stop(); return; }
             SaveSettings();
         };
+    }
+
+    void ChooseCount(object sender, RoutedEventArgs e)
+    {
+        if (active != null || triple == (sender == Three)) return;
+        SaveSettings();
+        LoadLayout(sender == Three);
+    }
+
+    void LoadLayout(bool three)
+    {
+        changing = true;
+        triple = three;
+        var saved = three ? trioProfile : pairProfile;
+        // Retain the old pair and A/B timing on first use. Start a new speaker quietly.
+        if (saved == null)
+        {
+            var source = three ? pairProfile : trioProfile;
+            bool low = three && (source?.First?.Mode, source?.Second?.Mode) is (Channel.Bass, Channel.Main) or (Channel.Main, Channel.Bass);
+            bool stereo = low || (source?.First?.Mode == Channel.SoftLeft && source.Second?.Mode == Channel.SoftRight);
+            var first = (source?.First ?? new Mix()) with { Mode = stereo ? Channel.SoftLeft : Channel.Stereo };
+            var second = (source?.Second ?? new Mix()) with { Mode = stereo ? Channel.SoftRight : Channel.Stereo };
+            saved = new Preferences(source?.A, source?.B, source?.Bridge, first, second, source?.Offset ?? 0,
+                Auto: source?.Auto ?? true, Version: 3, Group: Math.Min(three ? 35 : 55, source?.Group ?? 55),
+                Normalize: source?.Normalize ?? false, Third: new Mix(low ? Channel.Bass : stereo ? Channel.Center : Channel.Stereo, 18));
+        }
+        var visible = three ? Visibility.Visible : Visibility.Collapsed;
+        CardC.Visibility = TimingC.Visibility = SwapBC.Visibility = visible;
+        SpaceC.Width = new GridLength(three ? 14 : 0);
+        ColumnC.Width = three ? new GridLength(1, GridUnitType.Star) : new GridLength(0);
+        PanelBody.Width = three ? 1000 : 730;
+        if (WindowState == WindowState.Normal)
+        {
+            var area = SystemParameters.WorkArea;
+            Width = Math.Min(three ? 1056 : 786, area.Width - 12);
+            Height = Math.Min(three ? 822 : 758, area.Height - 12);
+            if (IsLoaded) { Left = Math.Clamp(Left, area.Left, Math.Max(area.Left, area.Right - Width)); Top = Math.Clamp(Top, area.Top, Math.Max(area.Top, area.Bottom - Height)); }
+        }
+        Select(Two, !three); Select(Three, three);
+        Both.Content = three ? "三箱同播" : "双箱同播";
+        Stereo.Content = three ? "左 + 右 + 中置" : "左右立体声";
+        Low.Content = three ? "2.1  左右 + 低音" : "主箱 + 低音";
+        Swap.Content = three ? "⇄  A / B" : "⇄  互换音箱";
+        TimingTitle.Text = three ? "同步微调 · B" : "同步微调";
+        Test.ToolTip = three ? "先逐台播放 A、B、C，再一起播放，方便确认位置和时差。" : "两台同步播放节拍，方便确认时差。";
+        Offset.ToolTip = three ? "以 A 为基准，左移让 B 提前，右移让 B 晚响。双击归零。" : "左移让 A 晚响，右移让 B 晚响。双击归零。";
+        a.Apply(saved.First ?? new Mix()); b.Apply(saved.Second ?? new Mix());
+        c.Apply(saved.Third ?? new Mix(Volume: 18));
+        Offset.Value = saved.Offset; OffsetC.Value = saved.OffsetC;
+        auto = saved.Version == 0 || saved.Auto;
+        measuredDb = saved.MeasuredDb; measuredC = saved.MeasuredC;
+        bassDb = saved.BassDb; bassC = saved.BassC; normalize = saved.Normalize;
+        GroupVolume.Value = saved.Version < 2 ? 55 : saved.Group;
+        if (saved.Version == 0 && saved.First?.Mode == Channel.Left && saved.Second?.Mode == Channel.Right)
+        { a.Mode.SelectedIndex = 6; b.Mode.SelectedIndex = 7; }
+        Scan(saved);
+        if (three && trioProfile == null && c.Selected != null && !checking)
+        {
+            try
+            {
+                using var devices = new MMDeviceEnumerator();
+                using var endpoint = devices.GetDevice(c.Selected.Id);
+                c.Volume.Value = Device.InitialVolume(endpoint.AudioEndpointVolume.MasterVolumeLevelScalar);
+            }
+            catch (System.Runtime.InteropServices.COMException) { /* Keep the conservative starting level. */ }
+        }
     }
 
     void Scan(Preferences? saved)
@@ -125,10 +276,12 @@ public partial class MainWindow : Window
         try
         {
             devices = checking ? [new("a", "书桌音箱", true, false), new("b", "书架音箱", true, false),
-                new("relay", "CABLE Input (VB-Audio Virtual Cable)", false, true)] : Device.List();
-            a.Endpoint.ItemsSource = devices; b.Endpoint.ItemsSource = devices;
+                new("c", "客厅音箱", true, false), new("relay", "CABLE Input (VB-Audio Virtual Cable)", false, true)] : Device.List();
+            a.Endpoint.ItemsSource = devices; b.Endpoint.ItemsSource = devices; c.Endpoint.ItemsSource = devices;
             var (first, second) = Device.ResolvePair(devices, saved?.A, saved?.B);
             a.Endpoint.SelectedItem = first; b.Endpoint.SelectedItem = second;
+            c.Endpoint.SelectedItem = triple ? Device.Third(devices, first, second, saved?.C) : null;
+            oldC = c.Selected?.Id ?? saved?.C;
             oldA = first?.Id ?? saved?.A;
             oldB = second?.Id ?? saved?.B;
             UpdateBridge(saved?.Bridge);
@@ -139,7 +292,7 @@ public partial class MainWindow : Window
     }
     void UpdateBridge(string? desired)
     {
-        var options = devices.Where(d => d != a.Selected && d != b.Selected).ToArray();
+        var options = devices.Where(d => d != a.Selected && d != b.Selected && d != c.Selected).ToArray();
         Bridge.ItemsSource = options;
         Bridge.SelectedItem = Device.Relay(options, desired);
         Bridge.ToolTip = Relay?.Name ?? "选择一台闲置的音频输出设备作为中转";
@@ -173,7 +326,7 @@ public partial class MainWindow : Window
     void OpenBluetooth(object s, RoutedEventArgs e)
     {
         try { Process.Start(new ProcessStartInfo("ms-settings:bluetooth") { UseShellExecute = true }); }
-        catch { ShowStatus("打开 Windows 设置", "请在「蓝牙和设备」中连接两台音箱。"); }
+        catch { ShowStatus("打开 Windows 设置", "请在「蓝牙和设备」中连接音箱。"); }
     }
     void BridgeChanged(object s, SelectionChangedEventArgs e)
     {
@@ -191,6 +344,13 @@ public partial class MainWindow : Window
     void Preset(object s, RoutedEventArgs e)
     {
         changing = true;
+        if (triple)
+        {
+            a.Mode.SelectedIndex = (int)(s == Both ? Channel.Stereo : Channel.SoftLeft);
+            b.Mode.SelectedIndex = (int)(s == Both ? Channel.Stereo : Channel.SoftRight);
+            c.Mode.SelectedIndex = (int)(s == Both ? Channel.Stereo : s == Stereo ? Channel.Center : Channel.Bass);
+            changing = false; Change(); return;
+        }
         a.Mode.SelectedIndex = s == Both ? 0 : s == Stereo ? 6 : bassDb < -2 ? 4 : 5;
         b.Mode.SelectedIndex = s == Both ? 0 : s == Stereo ? 7 : bassDb < -2 ? 5 : 4;
         changing = false; Change();
@@ -200,15 +360,18 @@ public partial class MainWindow : Window
     void Reset(object s, RoutedEventArgs e)
     {
         changing = true;
-        a.Apply(new Mix()); b.Apply(new Mix()); auto = true; normalize = false; GroupVolume.Value = 55;
+        a.Apply(new Mix()); b.Apply(new Mix()); c.Apply(new Mix(Volume: 18));
+        auto = true; normalize = false; GroupVolume.Value = triple ? 35 : 55;
         changing = false; Change();
     }
     void SwapDevices(object s, RoutedEventArgs e)
     {
         changing = true;
-        var first = a.Settings(); var second = b.Settings();
-        (a.Endpoint.SelectedItem, b.Endpoint.SelectedItem) = (b.Endpoint.SelectedItem, a.Endpoint.SelectedItem);
-        a.Apply(second with { Mode = first.Mode }); b.Apply(first with { Mode = second.Mode });
+        var left = s == SwapBC ? b : a;
+        var right = s == SwapBC ? c : b;
+        var first = left.Settings(); var second = right.Settings();
+        (left.Endpoint.SelectedItem, right.Endpoint.SelectedItem) = (right.Endpoint.SelectedItem, left.Endpoint.SelectedItem);
+        left.Apply(second with { Mode = first.Mode }); right.Apply(first with { Mode = second.Mode });
         changing = false; Change();
     }
     static void Select(Button button, bool selected, bool dark = false)
@@ -226,24 +389,42 @@ public partial class MainWindow : Window
     {
         if (changing) return;
         if (!checking) { saveTimer.Stop(); saveTimer.Start(); }
-        if (a.Selected != null && b.Selected != null && a.Selected != b.Selected && (oldA != a.Selected.Id || oldB != b.Selected.Id))
+        if (Valid && (oldA != a.Selected!.Id || oldB != b.Selected!.Id || (triple && oldC != c.Selected!.Id)))
         {
             changing = true;
-            if (oldA == b.Selected.Id && oldB == a.Selected.Id)
+            if (oldA == b.Selected!.Id && oldB == a.Selected!.Id && (!triple || oldC == c.Selected!.Id))
             {
+                if (triple)
+                {
+                    OffsetC.Value -= Offset.Value;
+                    measuredC -= measuredDb; bassC -= bassDb;
+                }
                 Offset.Value = -Offset.Value;
-                measuredDb = -measuredDb;
-                bassDb = -bassDb;
+                measuredDb = -measuredDb; bassDb = -bassDb;
             }
-            else if (oldA != null && oldB != null) { Offset.Value = 0; measuredDb = bassDb = null; }
-            oldA = a.Selected?.Id; oldB = b.Selected?.Id;
+            else if (triple && oldA == a.Selected!.Id && oldB == c.Selected!.Id && oldC == b.Selected.Id)
+            {
+                (Offset.Value, OffsetC.Value) = (OffsetC.Value, Offset.Value);
+                (measuredDb, measuredC) = (measuredC, measuredDb);
+                (bassDb, bassC) = (bassC, bassDb);
+            }
+            else
+            {
+                if (oldA != a.Selected!.Id || oldB != b.Selected!.Id) { Offset.Value = 0; measuredDb = bassDb = null; }
+                if (oldA != a.Selected.Id || oldC != c.Selected?.Id) { OffsetC.Value = 0; measuredC = bassC = null; }
+            }
+            oldA = a.Selected?.Id; oldB = b.Selected?.Id; oldC = c.Selected?.Id;
             UpdateBridge(Relay?.Id);
             changing = false;
         }
         int delay = (int)Offset.Value;
-        OffsetLabel.Text = delay == 0 ? "无额外延迟" : $"{(delay < 0 ? "A" : "B")} 晚 {Math.Abs(delay)} ms";
+        static string Relative(double value) => value == 0 ? "与 A 同步" : $"比 A {(value < 0 ? "早" : "晚")} {Math.Abs(value)} ms";
+        OffsetLabel.Text = triple ? Relative(delay) : delay == 0 ? "无额外延迟" : $"{(delay < 0 ? "A" : "B")} 晚 {Math.Abs(delay)} ms";
+        OffsetCLabel.Text = Relative(OffsetC.Value);
         int x = a.Mode.SelectedIndex, y = b.Mode.SelectedIndex;
-        Select(Both, x == 0 && y == 0); Select(Stereo, x == 6 && y == 7); Select(Low, IsLow);
+        Select(Both, x == 0 && y == 0 && (!triple || c.Settings().Mode == Channel.Stereo));
+        Select(Stereo, x == 6 && y == 7 && (!triple || c.Settings().Mode == Channel.Center));
+        Select(Low, IsLow);
         Select(Songs, normalize); Songs.Content = normalize ? "歌曲均衡 · 开" : "歌曲均衡 · 关";
         GroupLabel.Text = $"{GroupVolume.Value:0}%";
         AutoLevel.Content = auto ? "自动平衡 · 开" : "自动平衡 · 关";
@@ -256,38 +437,52 @@ public partial class MainWindow : Window
         Bridge.Margin = new Thickness(0, 0, offerSetup ? 152 : 0, 0);
         Bridge.Visibility = local || Bridge.Items.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
         Browse.Visibility = local ? Visibility.Visible : Visibility.Collapsed;
-        Hint.Text = local ? "直接把音乐送到两台音箱，保留 Windows 默认输出。" :
+        Hint.Text = local ? "直接把音乐送到所选音箱，保留 Windows 默认输出。" :
             offerSetup && Relay == null ? "首次转播可安装随包的 VB-CABLE，完成后重启电脑。本地音乐可直接播放。" :
-            Relay == null ? "请把虚拟设备留作中转，音箱 A 和 B 选择实际音箱。" :
+            Relay == null ? "请把虚拟设备留作中转，输出位置选择实际音箱。" :
             Relay.Virtual ? "开始时临时把 Windows 输出切到上方设备，停止后还原。请让播放器跟随系统默认。" :
             "临时切换 Windows 默认输出，停止后还原。中转设备也会发声，请选闲置输出。";
         if (active != null)
         {
-            active.A = a.Settings(Math.Max(0, -delay)); active.B = b.Settings(Math.Max(0, delay));
+            var delays = Engine.Delays(delay, triple ? (int)OffsetC.Value : 0);
+            active.A = a.Settings(delays.A); active.B = b.Settings(delays.B);
+            if (triple) active.C = c.Settings(delays.C);
             active.Auto = auto;
             active.Normalize = normalize;
             active.Group = (float)(GroupVolume.Value / 55);
             return;
         }
-        bool valid = a.Selected != null && b.Selected != null && a.Selected != b.Selected;
-        Swap.IsEnabled = valid;
+        bool valid = Valid;
+        Swap.IsEnabled = SwapBC.IsEnabled = valid;
         Start.IsEnabled = valid && (local ? file != "" : Relay != null);
         Test.IsEnabled = Align.IsEnabled = valid;
-        if (!valid) ShowStatus("请选择两台不同的音箱", "连接蓝牙后，点右上角「刷新设备」。");
-        else if (!local && Relay == null) ShowStatus("需要一个中转输出", offerSetup ? "点右上角「安装中转驱动」，或手动选择闲置输出。" : "请检查两台音箱和中转设备的选择。");
+        if (!valid) ShowStatus(triple ? "请选择三台不同的音箱" : "请选择两台不同的音箱", "连接蓝牙后，点右上角「刷新设备」。");
+        else if (!local && Relay == null) ShowStatus("需要一个中转输出", offerSetup ? "点右上角「安装中转驱动」，或手动选择闲置输出。" : "请检查音箱和中转设备的选择。");
         else if (local && file == "") ShowStatus("选择一首音乐", "支持 MP3、WAV、FLAC 等系统可解码的格式。");
+        else if (triple) ShowStatus("三台音箱已就绪", IsLow ? "A 放左侧，B 放右侧，C 补强低音。可互换设备或单独指定声道。" :
+            c.Settings().Mode == Channel.Center ? "A 放左侧，B 放右侧，C 放中间补充人声。建议先自动校准。" : "可独立设置每台音箱的声道、音量和音色。建议先自动校准。");
         else ShowStatus("两台音箱已就绪", IsLow ? $"{(x == 4 ? "A" : "B")} 补强 175 Hz 以下的鼓点，主箱也保留部分低频。" :
             x == 6 && y == 7 ? "A 放左侧，B 放右侧。人声偏向一边时请先自动校准。" : "自动校准可测量音量差和时差。");
     }
+    void SyncClick(object sender, RoutedEventArgs args)
+    {
+        if (active is not { Mode: Source.System } engine) return;
+        engine.RequestSync();
+        ShowStatus("正在重新同步", "保留音量和校准设置，无需暂停播放器。");
+    }
+
     void Busy(bool busy)
     {
-        foreach (var control in new Control[] { a.Endpoint, b.Endpoint, Swap, Refresh, Bridge, InstallCable, Browse, FileTab, SystemTab, Test, Align })
+        foreach (var control in new Control[] { a.Endpoint, b.Endpoint, c.Endpoint, Swap, SwapBC, Two, Three, Refresh, Bridge, InstallCable, Browse, FileTab, SystemTab, Test, Align })
             control.IsEnabled = !busy;
+        bool canSync = busy && active?.Mode == Source.System;
+        Test.Visibility = canSync ? Visibility.Collapsed : Visibility.Visible;
+        SyncNow.Visibility = canSync ? Visibility.Visible : Visibility.Collapsed;
         Start.Content = busy ? "■   停止" : "▶   开始双响";
         Start.Background = Paint(busy ? "#B93943" : "#2455E6");
         Start.IsEnabled = true;
         if (busy) meter.Start();
-        else { meter.Stop(); a.Level(0); b.Level(0); }
+        else { meter.Stop(); a.Level(0); b.Level(0); c.Level(0); }
     }
     void Stop()
     {
@@ -300,52 +495,54 @@ public partial class MainWindow : Window
         Play(local ? Source.File : Source.System, local ? file : Relay!.Id);
     }
     void TestClick(object s, RoutedEventArgs e) => Play(Source.Click, "");
-    void Calibrate(object s, RoutedEventArgs e)
-    {
-        try
-        {
-            if (GroupVolume.Value == 0 || a.Volume.Value == 0 || b.Volume.Value == 0)
-            {
-                ShowStatus("音量为零，无法校准", "请先调高总音量和两个单箱音量。");
-                return;
-            }
-            var microphones = Device.List(DataFlow.Capture).Where(d => !d.Bluetooth && !d.Virtual).ToArray();
-            var mic = microphones.FirstOrDefault(d => d.Name.Contains("阵列") || d.Name.Contains("Array")) ?? microphones.FirstOrDefault();
-            if (mic == null) { ShowStatus("没有可用的麦克风", "请使用「听节拍」手动调节。"); return; }
-            if (MessageBox.Show(this, $"请暂停音乐，把麦克风放在听音位置。两台音箱会依次发出六声短音。\n\n将使用 {mic.Name} 测量约 7 秒，录音不会保存或上传。\n\n现在开始校准吗？", "自动校准", MessageBoxButton.OKCancel, MessageBoxImage.Information) == MessageBoxResult.OK)
-                Play(Source.Calibrate, mic.Id);
-        }
-        catch (Exception ex) { ShowStatus("无法读取麦克风", ex.Message); }
-    }
     async void Play(Source mode, string input)
     {
-        if (active != null || a.Selected == null || b.Selected == null) return;
-        var engine = new Engine(a.Selected.Id, b.Selected.Id, mode, input) { MeasuredDb = measuredDb };
+        if (active != null || !Valid || a.Selected == null || b.Selected == null) return;
+        if (mode == Source.System && (input == a.Selected.Id || input == b.Selected.Id || input == c.Selected?.Id))
+        {
+            ShowStatus("中转设备与音箱重复", "请重新选择一个独立的中转输出。");
+            return;
+        }
+        var engine = new Engine(a.Selected.Id, b.Selected.Id, mode, input, triple ? c.Selected!.Id : null) { MeasuredDb = measuredDb, MeasuredC = measuredC };
         string? message = null, error = null;
         bool switched = false;
         try
         {
-            active = engine; Busy(true); Change();
+            lastSync = 0; active = engine; Busy(true); Change();
+            if (mode is Source.Calibrate or Source.MicCheck) SetMicState(mode);
             if (mode == Source.System)
             {
                 engine.Reference = Route.Begin(Relay!); switched = true;
                 ShowStatus("正在转播系统声音", "用音乐软件正常播放即可。若电平不动，请检查播放器的输出设备。");
             }
             if (mode == Source.File) ShowStatus("正在播放", Path.GetFileName(input));
-            if (mode == Source.Click) ShowStatus("正在播放节拍 · 10 秒", "哪台先响就让它晚一点。向左调 A，向右调 B，双击归零。");
-            if (mode == Source.Calibrate) ShowStatus("正在测量时差、音量和低音", "请保持安静，约 7 秒后自动结束。");
+            if (mode == Source.Click) ShowStatus("正在播放节拍 · 10 秒", triple ? "先听 A、B、C 各一声，再一起响。以 A 为基准微调 B、C。" : "哪台先响就让它晚一点。向左调 A，向右调 B，双击归零。");
+            if (mode == Source.Calibrate) ShowStatus("正在测量时差、音量和低音", "请保持安静，默认测两轮，必要时自动补到四轮。");
             await engine.Run();
             if (!engine.Stopping && engine.Result is Measurement result)
             {
                 Offset.Value = -Math.Round(result.DifferenceMs);
-                bassDb = result.BassDifferenceDb ?? bassDb;
-                if (IsLow && bassDb != null) Preset(Low, new RoutedEventArgs());
-                if (double.IsFinite(result.DifferenceDb))
+                bassDb = result.BassDifferenceDb;
+                if (engine.ResultC is Measurement third)
+                {
+                    OffsetC.Value = -Math.Round(third.DifferenceMs);
+                    bassC = third.BassDifferenceDb;
+                }
+                if (!triple && IsLow && bassDb != null) Preset(Low, new RoutedEventArgs());
+                bool stable = double.IsFinite(result.DifferenceDb) && (!triple || (engine.ResultC != null && double.IsFinite(engine.ResultC.DifferenceDb)));
+                if (stable)
                 {
                     measuredDb = result.DifferenceDb; auto = true;
-                    a.Volume.Value = b.Volume.Value = Math.Min(a.Volume.Value, b.Volume.Value);
+                    double common = Math.Min(a.Volume.Value, b.Volume.Value);
+                    if (triple)
+                    {
+                        measuredC = engine.ResultC!.DifferenceDb;
+                        common = Math.Min(common, c.Volume.Value);
+                        c.Volume.Value = common;
+                    }
+                    a.Volume.Value = b.Volume.Value = common;
                 }
-                message = double.IsFinite(result.DifferenceDb) ? "时差和音量已校准" : "时差已校准，音量测量不稳定，沿用原设置";
+                message = stable ? "时差和音量已校准" : "时差已校准，音量测量不稳定，沿用原设置";
             }
             else if (mode == Source.File && !engine.Stopping) message = "播放完毕";
         }
@@ -355,9 +552,14 @@ public partial class MainWindow : Window
             bool restored = !switched || Route.Restore();
             active = null; Busy(false); Change();
             if (!restored) ShowStatus("请手动恢复 Windows 音频输出", "原设备可能已断开，在 Windows 声音设置中选择可用的扬声器。");
-            else if (error != null) ShowStatus(mode == Source.Calibrate ? "校准未完成，已保留原设置" : "未能播放，请检查设备或刷新", error);
-            else if (message != null) ShowStatus(message, mode == Source.Calibrate ? OffsetLabel.Text +
+            else if (error != null) ShowStatus(mode == Source.Calibrate ? "校准未完成，已保留原设置" :
+                mode == Source.MicCheck ? "检测输入失败" : "未能播放，请检查设备或刷新", error);
+            else if (message != null) ShowStatus(message, mode == Source.Calibrate ? triple ?
+                $"B {OffsetLabel.Text}   ·   C {OffsetCLabel.Text}" + (bassDb.HasValue && bassC.HasValue ?
+                    $"   ·   低音较强 {((bassC > 0 && bassC >= bassDb) ? "C" : bassDb > 0 ? "B" : "A")}" : "") : OffsetLabel.Text +
                 (engine.Result?.BassDifferenceDb is double bass && Math.Abs(bass) > 2 ? $"   ·   {(bass > 0 ? "B" : "A")} 的低音更强，建议用它补低音。" : "") : "可以再次播放或选择其他音乐。");
+            if (mode is Source.Calibrate or Source.MicCheck)
+                FinishMic(engine, message, error);
             if (closing) Close();
         }
     }

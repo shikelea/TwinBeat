@@ -59,6 +59,25 @@ static class Checks
         Check(Device.Relay([hdmi], null) == null && Device.Relay([], null) == null, "no automatic physical relay");
         Check(Device.Relay([hdmi, cable], hdmi.Id) == hdmi, "keep manual relay");
         Check(!CableSetup.Valid([1, 2, 3]), "reject modified setup archive");
+        Check(Device.InitialVolume(1) < Device.InitialVolume(.35f), "quiet start for high hardware volume");
+        var array = new Device("mic1", "阵列麦克风", false, false);
+        var usb = new Device("mic2", "USB Audio", false, false);
+        var headset = new Device("mic3", "Headset", true, false);
+        Check(Device.Microphone([voice, headset, usb, array], null) == array, "prefer microphone array");
+        Check(Device.Microphone([array, usb], usb.Id) == usb && Device.Microphone([array], usb.Id) == null,
+            "manual microphone and unplugged selection");
+        Check(Device.Microphone([headset, voice], null) == null && Device.Microphone([headset], headset.Id) == headset,
+            "no automatic Bluetooth or loopback mic");
+        Check(Engine.InputDb(0) == -72 && Engine.InputDb(.1f) == -20 && Engine.InputDb(1.2f) == 0, "input meter dBFS");
+        var speakerC = new Device("D", "Third", true, false);
+        Check(Device.Third([speakerC, speakerA, speakerB], speakerA, speakerB, null) == speakerC
+            && Device.Third([speakerA, speakerB, hdmi], speakerA, speakerB, "D") == null, "third speaker selection and offline slot");
+        Check(Engine.Delays(-70, 20) == (70, 0, 90) && Engine.Delays(50, -30) == (30, 80, 0), "three relative delays");
+        Check(Engine.Audible(0, 0) && !Engine.Audible(1, 0) && Engine.Audible(1, 33600) &&
+            !Engine.Audible(2, 33600) && Engine.Audible(2, 67200) && Enumerable.Range(0, 3).All(i => Engine.Audible(i, 100800)), "A B C then common beats");
+        var gains = Engine.Trims(3, -2, 6);
+        Check(gains.A < 1 && gains.B < gains.A && gains.C == 1 && gains.B > .55, "balance relative to quietest speaker");
+        Check(Math.Abs(Tone(Channel.Center, 400) / direct - .25 / .88) < .001, "center fill headroom");
         var loud = new Timeline(); var silence = new Timeline();
         for (int i = 0; i < 4800; i++) { loud.Put(1, 1); silence.Put(0, 0); }
         var hot = new Mix(Channel.SoftLeft, 100);
@@ -78,6 +97,49 @@ static class Checks
         Check(g > 1.28 && g < 1.34, "capped boost");
         Check(Tone(Channel.Stereo, 40, 0, 6) > 1.7 * Tone(Channel.Stereo, 40), "bass shelf");
         Check(Tone(Channel.Stereo, 40, 0, 0, 0) == 0, "mute");
+        var probeBuffer = new ProbeBuffer(8);
+        probeBuffer.Samples[0] = .75f;
+        probeBuffer.Dispose();
+        Check(probeBuffer.Samples.All(v => v == 0), "erase calibration samples on dispose");
+        var relay = new Timeline(followPlayback: true);
+        void Noise(int frames, float amplitude)
+        {
+            for (int i = 0; i < frames; i++) relay.Put(amplitude, -amplitude);
+        }
+        Noise(48000, 0); Noise(4800, .3f);
+        Noise(2400, 0); Noise(4800, .3f); Noise(24000, .001f); Noise(4800, .3f);
+        Check(relay.Revision == 0, "ignore leading silence, short rests and quiet music");
+        for (int i = 1; i <= 12; i++)
+        {
+            Noise(9600, 0); Noise(4800, .4f);
+            if (relay.Revision != i) throw new Exception("Missing or duplicate anchor on track " + i);
+        }
+        Check(relay.Revision == 12, "one common anchor per track gap");
+        Check(!relay.TakeLongGap(209), "avoid flushing previous delayed music on short gaps");
+        Noise(24000, 0); Noise(960, .3f);
+        Check(relay.TakeLongGap(209) && !relay.TakeLongGap(209), "one render reset for a drained long gap");
+        var guard = new ClockGuard();
+        Check(!guard.Observe(10, 480) && !guard.Observe(11, 0) && !guard.Observe(12, 490)
+            && !guard.Observe(120, 490) && guard.Observe(450, 490) && !guard.Observe(460, 490),
+            "correct sustained skew, ignore isolated scheduling jitter");
+        var aligned = new Timeline(followPlayback: true);
+        var mixers = new[] { new Mixer(), new Mixer(), new Mixer() };
+        for (int i = 0; i < 9600; i++) aligned.Put(.1f, .1f);
+        // Induce small but different errors below the old 45 ms reset threshold.
+        for (int i = 0; i < 3; i++) mixers[i].Fill(aligned, new float[2 * (9600 - i * 400)], 0, new Mix(Delay: i * 5));
+        for (int i = 0; i < 7200; i++) aligned.Put(0, 0);
+        aligned.Put(.8f, .8f);
+        for (int i = 0; i < 2400; i++) aligned.Put(0, 0);
+        bool together = true;
+        for (int i = 0; i < 3; i++)
+        {
+            var block = new float[6800];
+            int queued = i * 240;
+            mixers[i].Fill(aligned, block, queued, new Mix(Delay: i * 5));
+            int frame = Array.FindIndex(block, sample => sample > .1f) / 2;
+            together &= frame + queued - i * 240 == 2159;
+        }
+        Check(together, "preserve first beat across three queues and calibrated delays");
         var timeline = new Timeline();
         for (int i = 0; i < 300000; i++) timeline.Put(i == 295920 ? 1 : 0, 0);
         var buf = new float[7000];
@@ -89,8 +151,14 @@ static class Checks
             float[] mic = new float[Probe.Length];
             for (int i = 0; i < mic.Length; i++) mic[i] = Probe.Signal(i - 6000, 0) + Probe.Signal(i - 6000 - diff * 48, 1) + (float)(rnd.NextDouble() - .5) * .01f;
             var info = Probe.Analyze(mic);
+            if (Probe.NeedsRetry(mic[..Probe.DecisionFrame(2)], 2)) throw new Exception("stable pair retried");
             Check(Math.Round(info.DifferenceMs) == diff && Math.Abs(info.DifferenceDb) < .1, "sync " + diff + "ms");
         }
+        var pairTest = new float[Probe.Duration(2, 4)];
+        for (int i = 0; i < pairTest.Length; i++)
+            pairTest[i] = Probe.Signal(i - 10000, 0, 2, 4) + Probe.Signal(i - (i < Probe.Start(2, 2) ? 5000 : 8000), 1, 2, 4);
+        Check(Probe.NeedsRetry(pairTest[..Probe.DecisionFrame(2)], 2) && Math.Abs(Probe.AnalyzeAll(pairTest, 2, 4)[0].DifferenceMs + 2000 / 48d) < .1,
+            "pair uses the same two to four round schedule");
         bool rejected = false;
         try { Probe.Estimate(new float[Probe.Length]); } catch (InvalidOperationException) { rejected = true; }
         Check(rejected, "reject silence");
@@ -103,6 +171,96 @@ static class Checks
         rejected = false;
         try { Probe.Analyze(data); } catch (InvalidOperationException) { rejected = true; }
         Check(rejected, "reject unrelated noise");
+        // Replay a measured Bluetooth startup pattern without capturing any audio.
+        // The first two C sweeps drift by 20 ms, then settle within 2 ms.
+        float[] SimulateTrio(int[] delaysA, int[] delaysB, int[] delaysC)
+        {
+            var data = new float[Probe.Duration(3, 4)];
+            int[][] offsets = [delaysA, delaysB, delaysC];
+            for (int round = 0; round < 5; round++)
+                for (int speaker = 0; speaker < 3; speaker++)
+                {
+                    int ms = offsets[speaker][Math.Min(round, 3)];
+                    if (ms < 0) continue;
+                    int start = Probe.Start(3 * round + speaker, 3);
+                    for (int j = 0; j < 12000 && start + ms * 48 + j < data.Length; j++)
+                        data[start + ms * 48 + j] = Probe.Signal(start + j, speaker, 3, 4);
+                }
+            return data;
+        }
+        var startup = SimulateTrio([716, 718, 718, 718], [445, 449, 457, 456], [574, 554, 537, 539]);
+        Check(Probe.NeedsRetry(startup[..Probe.DecisionFrame(3)], 3), "two unstable rounds trigger exactly two extra rounds");
+        foreach (int count in new[] { 2, 3 })
+        {
+            foreach (bool retry in new[] { false, true })
+            {
+                var plan = new ProbePlan(count);
+                int boundary = Probe.Start(2 * count, count);
+                plan.Advance(boundary + 1000, null);
+                Check(plan.Pause > Probe.DecisionPause && plan.Signal(boundary + 500, 0) == 0,
+                    $"hold all probes for a slow decision ({count}, {retry})");
+                plan.Advance(boundary + 1200, retry);
+                plan.Advance(boundary + 1400, !retry);
+                int expected = retry ? 4 : 2;
+                int bassStart = Probe.Start(expected * count, count, plan.Pause);
+                Check(plan.Rounds == expected && plan.Stage(bassStart) == 0 &&
+                    plan.Stage(bassStart - 1) == expected && plan.Signal(bassStart + 11000, 0) != 0 &&
+                    plan.Signal(bassStart + count * Probe.Gap + 1000, 0) == 0 &&
+                    (!retry || plan.Signal(Probe.Start(2 * count, count, plan.Pause) + 11000, 0) == 0),
+                    $"single bass pass after {expected} rounds on {count} speakers");
+            }
+        }
+        bool timeout = false;
+        try { new ProbePlan(2).Advance(Probe.Duration(2, 4), null); }
+        catch (InvalidOperationException ex) { timeout = ex.Message.Contains("超时"); }
+        Check(timeout, "bound the decision wait when input stalls");
+        var variableLevel = SimulateTrio([300, 300, 300, 300], [310, 310, 310, 310], [330, 330, 330, 330]);
+        for (int round = 0; round < 4; round++)
+        {
+            int start = Probe.Start(round * 3 + 2, 3) + 330 * 48;
+            for (int j = 0; j < 9600; j++) variableLevel[start + j] *= 1 << round;
+        }
+        var variableResult = Probe.AnalyzeAll(variableLevel, 3, 4);
+        Check(Probe.NeedsRetry(variableLevel[..Probe.DecisionFrame(3)], 3) &&
+            double.IsNaN(variableResult[1].DifferenceDb) && variableResult[1].DifferenceMs == 30,
+            "unstable level triggers retry and leaves old balance intact");
+        var settled = Probe.AnalyzeAll(startup, 3, 4);
+        Check(Math.Abs(settled[0].DifferenceMs + 261.5) < .1 && Math.Abs(settled[1].DifferenceMs + 180) < .1,
+            "ignore startup drift only after later sweeps agree");
+        var trio = new float[Probe.Duration(3)];
+        for (int i = 0; i < trio.Length; i++)
+            trio[i] = Probe.Signal(i - 12000, 0, 3) + .5f * Probe.Signal(i - 7200, 1, 3) + 1.5f * Probe.Signal(i - 14880, 2, 3);
+        Check(!Probe.NeedsRetry(trio[..Probe.DecisionFrame(3)], 3) && Probe.Duration(3, 4) - Probe.Duration(3) == 6 * Probe.Gap,
+            "stable trio finishes after two rounds plus bass");
+        var measured = Probe.AnalyzeAll(trio, 3);
+        Check(measured[0].DifferenceMs == -100 && measured[1].DifferenceMs == 60
+            && Math.Abs(measured[1].DifferenceDb - 3.52) < .1 && measured[0].BassDifferenceDb is < -5.9, "nine probes with independent delays and gains");
+        for (int i = 0; i < trio.Length; i++) trio[i] = Probe.Signal(i - 12000, 0, 3) + Probe.Signal(i - 7200, 1, 3);
+        Check(Probe.NeedsRetry(trio[..Probe.DecisionFrame(3)], 3), "missing speaker triggers retry");
+        rejected = false;
+        try { Probe.AnalyzeAll(trio, 3); } catch (InvalidOperationException) { rejected = true; }
+        Check(rejected, "reject missing C probes");
+        try { Probe.AnalyzeAll(trio, 3); }
+        catch (InvalidOperationException failure)
+        {
+            Check(failure.Message.Contains("音箱 C") && !failure.Message.Contains("音箱 A"), "name missing C without blaming A");
+        }
+        Check(Probe.MissingLabels(1 | (1 << 4), 3) == "A、B" &&
+              Probe.MissingLabels(2 | 8, 2) == "B", "group missing probes by speaker");
+        int[] steady = [700, 700, 700, 700];
+        var recovered = Probe.AnalyzeAll(SimulateTrio(steady, steady, [-1, 521, -1, 519]), 3, 4);
+        Check(Math.Abs(recovered[1].DifferenceMs + 180) < .1, "one missing late sweep confirmed by another round");
+        bool Refused(int[] shifts, string reason)
+        {
+            try { Probe.AnalyzeAll(SimulateTrio(steady, steady, shifts), 3, 4); }
+            catch (InvalidOperationException ex) { return ex.Message.Contains(reason); }
+            return false;
+        }
+        Check(Refused([520, 540, 560, 580], "20.0 ms"), "reject ongoing C drift and report spread");
+        Check(Refused([520, 520, 520, 550], "30.0 ms"), "never use stale pair after last reading moves");
+        Check(Refused([520, 520, 520, -1], "音箱 C"), "reject unconfirmed final C");
+        Check(Refused([520, 530, 540, 550], "10.0 ms"), "keep 6 ms relative tolerance");
+        Check(Refused([120, 120, 120, 120], "500 ms"), "reject uncorrectable latency");
         if (!hardware) return log.ToString();
         var outputs = Device.List();
         var pair = outputs.Where(d => d.Bluetooth).Take(2).ToArray();
@@ -114,6 +272,21 @@ static class Checks
         Thread.Sleep(2800); player.Stopping = true; task.GetAwaiter().GetResult();
         Check(player.SentA > 48000 && player.SentB > 48000 && player.Received > 48000, $"silent WASAPI frames {player.SentA}/{player.SentB} bridge {player.Received}");
         Check(player.LevelA == 0 && player.LevelB == 0, "silent output");
+        var third = Device.Third(outputs, pair[0], pair[1], null);
+        if (third != null)
+        {
+            var silent = new Mix(Volume: 0);
+            var three = new Engine(pair[0].Id, pair[1].Id, Source.System, bridge.Id, third.Id)
+                { A = silent, B = silent, C = silent, Auto = true };
+            var playback = three.Run();
+            Thread.Sleep(1700);
+            three.RequestSync();
+            Thread.Sleep(2500); three.Stopping = true; playback.GetAwaiter().GetResult();
+            Check(three.SentA > 144000 && three.SentB > 144000 && three.SentC > 144000 && three.Received > 144000,
+                $"three Bluetooth streams {three.SentA}/{three.SentB}/{three.SentC}");
+            Check(three.SyncCount > 0, "manual realignment with three active render clients");
+            Check(three.LevelA == 0 && three.LevelB == 0 && three.LevelC == 0, "three muted outputs");
+        }
         var path = Path.Combine(Path.GetTempPath(), Guid.NewGuid() + ".wav");
         try
         {

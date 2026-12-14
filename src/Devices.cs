@@ -20,6 +20,17 @@ record Device(string Id, string Name, bool Bluetooth, bool Virtual)
         if (savedB == null) b = available.FirstOrDefault(d => d.Bluetooth && d != a);
         return (a, b);
     }
+    // Never switch to a different microphone when a saved device is absent.
+    public static Device? Microphone(Device[] devices, string? saved)
+    {
+        if (saved != null) return devices.FirstOrDefault(d => d.Id == saved && !d.Virtual);
+        var eligible = devices.Where(d => !d.Bluetooth && !d.Virtual);
+        return eligible.FirstOrDefault(d => d.Name.Contains("阵列") || d.Name.Contains("Array", StringComparison.OrdinalIgnoreCase))
+            ?? eligible.FirstOrDefault();
+    }
+    public static int InitialVolume(float hardwareVolume) => hardwareVolume >= .8f ? 18 : 35;
+    public static Device? Third(Device[] devices, Device? a, Device? b, string? saved) =>
+        devices.FirstOrDefault(d => d != a && d != b && (saved == null ? d.Bluetooth : d.Id == saved));
     public bool IsCable => Virtual && Name.Contains("CABLE Input", StringComparison.OrdinalIgnoreCase);
     public static Device? Relay(Device[] options, string? saved) => options.FirstOrDefault(d => d.Id == saved)
         ?? options.FirstOrDefault(d => d.IsCable) ?? options.FirstOrDefault(d => d.Virtual);
@@ -39,7 +50,8 @@ record Device(string Id, string Name, bool Bluetooth, bool Virtual)
                     if (bt && !string.IsNullOrWhiteSpace(d.DeviceFriendlyName)) name = d.DeviceFriendlyName;
                     devices.Add(new Device(d.ID, name, bt, name.Contains("VoiceMeeter", StringComparison.OrdinalIgnoreCase)
                         || name.Contains("CABLE Input", StringComparison.OrdinalIgnoreCase)
-                        || (flow == DataFlow.Capture && name.Contains("CABLE Output", StringComparison.OrdinalIgnoreCase))));
+                        || (flow == DataFlow.Capture && (name.Contains("CABLE Output", StringComparison.OrdinalIgnoreCase)
+                            || name.Contains("Steam Streaming Microphone", StringComparison.OrdinalIgnoreCase)))));
                 }
                 catch (COMException) { } // disconnected while enumerating
             }

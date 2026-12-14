@@ -16,7 +16,7 @@
 | --- | --- | --- |
 | A01 | 解压到含空格或中文的目录，双击 EXE | 无需另装 .NET。主窗口可操作，启动不自动转播或启用麦克风 |
 | A02 | 用同一台设备填 A、B，再选择两台不同设备 | 重复选择时禁止启动。选本地音乐后，两台独立输出都能播放 |
-| A03 | 暂停音乐，在听音位置点「自动校准」，先取消再确认 | 取消时无测试音。确认后约 7 秒内播放六声，给出校准结果或明确的失败原因。失败时保留原设置 |
+| A03 | 暂停音乐，在听音位置点「自动校准」，先取消再确认 | 取消时无测试音。稳定时双箱约 8 秒播放六声，给出校准结果或明确的失败原因。失败时保留原设置 |
 | A04 | 播放带中央人声和左右测试信号的音乐，在三种预设间切换 | 同播完整，立体声方向正确，低音模式主箱仍可听到低频。无旧滤波器残留音 |
 | A05 | 调节总音量、调到零、再恢复到低档 | 两路一起变化，静音后无输出，单箱滑块与校准补偿保持不变 |
 | A06 | 记录系统输出后开始虚拟中转，调节 Windows 音量并静音，再停止 | 中转初始值不高于原输出和中转原值。停止后恢复原输出。蓝牙硬件音量不变 |
@@ -27,6 +27,11 @@
 | A11 | 无虚拟声卡时打开系统声音，再切到本地音乐 | 系统页显示「安装中转驱动」，本地页隐藏。取消确认或拒绝提权后仍可操作，无自动安装、自动重启或默认设备变更 |
 | A12 | 在可还原的干净 Windows x64 环境安装随附标准驱动并重启 | 官方安装器显示 Install Driver。重启后能识别 CABLE Input，系统转播可用。验证卸载后本地文件仍能播放 |
 | A13 | 已保存 VoiceMeeter 选择时升级。另用损坏包与缺失包测试 | 保留原选择，无重复安装提示。损坏或缺失的包无法通过校验或启动安装器 |
+| A14 | 停止播放后在 2 台和 3 台之间切换，互换 A/B 和 B/C，再重启 | 分别保存数量、设备、音量、均衡和时差。无重复设备或自动替换失联音箱 |
+| A15 | 三台听节拍、校准并试三种预设 | 先 A、B、C，再一起响。稳定时约 11 秒播放九声，校准后 B、C 分别对齐 A。中置与低音能区分，主音量同步，第三路失联有提示 |
+| A16 | 打开校准页，换麦克风、刷新、拔出、取消检测，分别测试两台与三台 | 打开页面不采音。手选设备失联不替换。检测显示电平且 15 秒后关闭。单个音箱测试音缺失能指出对应位置。结果按台显示 |
+| A17 | 系统转播连续切歌，含长静音、无缝和交叉淡化，播放中点「重新同步」 | 静音结束后保持已设置的延迟关系。无缝播放无反复重置。手动同步不切换中转、不重启播放器、不改变各音量。记录真实听感和重连次数 |
+| A18 | 双箱与三箱分别测试稳定、开局波动、持续漂移和补测中取消 | 稳定时只测两轮。有缺测、时差或音量波动时自动补到四轮，双箱共十声，三箱共十五声。各台低音只测一次。第四轮时差无法确认或用户取消时保留旧设置。仅响度不稳时保留原有平衡。结束后释放麦克风 |
 
 ## 三、发布门槛
 
@@ -37,7 +42,7 @@
 5. 标签推送触发 Windows 工作流，只有发布任务可写入 Release。下载公开 ZIP 和同名 `.sha256`，核对以下结果。GitHub 上的 ZIP 由 CI 重新构建，使用同一批上传的哈希文件。
 
 ~~~powershell
-$zip = 'TwinBeat-v1.1.0-win-x64.zip'
+$zip = 'TwinBeat-v1.2.0-win-x64.zip'
 $expected = ((Get-Content "$zip.sha256" -Raw) -split '\s+')[0]
 if ((Get-FileHash $zip -Algorithm SHA256).Hash -ne $expected) { throw 'Checksum mismatch' }
 ~~~
@@ -55,4 +60,4 @@ if ((Get-FileHash $zip -Algorithm SHA256).Hash -ne $expected) { throw 'Checksum 
 
 ## English
 
-Record the tag, commit, platform, output types and initial audio state. Run the [test suite](testing.md), then exercise startup, dual playback, calibration, shared volume, channel assignment, relay restoration, reconnect and crash recovery in an authorized test environment. Mark skipped scenarios explicitly. Block release on broken routing, unexpected volume changes, privacy leaks or missing notices. Verify the published ZIP against its own SHA-256 file.
+Record the tag, commit, platform, output types and initial audio state. Run the [test suite](testing.md), then exercise startup, multi-speaker playback, calibration, shared volume, channel assignment, relay restoration, reconnect and crash recovery in an authorized test environment. Mark skipped scenarios explicitly. Block release on broken routing, unexpected volume changes, privacy leaks or missing notices. Verify the published ZIP against its own SHA-256 file.

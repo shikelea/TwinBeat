@@ -1,4 +1,4 @@
-# TwinBeat listening guide
+# TwinBeat · Multi-speaker audio on Windows
 
 [简体中文](guide.md) · [Project home](https://github.com/shikelea/TwinBeat)
 
@@ -6,23 +6,43 @@ The interface is in Simplified Chinese. The labels below match the controls in t
 
 ## First listen
 
-1. Connect two speakers in Windows. Set both to a comfortable low level. Extract the release ZIP, run **TwinBeat.exe** and click **刷新设备** (Refresh). Pick different outputs for A and B.
-2. Click **听节拍** (Test beat) for a ten-second check. If you hear two beats per click, stop the test, pause other audio and choose **自动校准** (Calibrate). The confirmation names the microphone. Keep it near your listening position and keep the room quiet for about seven seconds. The app plays six short sweeps. It discards the recording after analysis.
+1. Connect two or three speakers in Windows. Set all speakers to a comfortable low level. Extract the release ZIP, run **TwinBeat.exe** and click **刷新设备** (Refresh). Choose **2 台** or **3 台** and assign a different output to each slot.
+2. Click **听节拍** (Test beat) for a ten-second check. If you hear two beats per click, stop the test, pause other audio and choose **自动校准** (Calibrate). Choose a microphone and start the pair or trio calibration. Keep it near your listening position and keep the room quiet for about 8 seconds for a pair or 11 seconds for a trio. If extra rounds are needed, allow about 12 or 17 seconds in total, respectively. It discards the recording after analysis.
 3. Choose a source and click **开始双响** (Start). For the first run, **本地音乐** (Local music) is the simplest way to try a song. Click **停止** (Stop) before switching devices or sources.
+
+## Three speakers
+
+Stop playback before changing the count. On first launch three active Bluetooth devices bring up the trio layout. The app remembers the last valid layout and stores pair and trio settings separately. A new trio inherits A/B timing and starts at no more than 35% master volume. C starts at 35% or 18% when its device level is at least 80%. Calibrate again with all three connected.
+
+**听节拍** plays A, B and C in sequence, then all together. Swap A/B or B/C to move devices between roles. Volume and EQ follow the device. **三箱同播** sends stereo to all three. **左 + 右 + 中置** adds a center speaker playing the mono average at half amplitude. **2.1 左右 + 低音** sends natural left and right to A/B and bass below about 175 Hz to C. Both mixes use a stereo source. Select each role manually for other arrangements.
+
+B and C have separate timing sliders relative to A. Move right if that speaker is early. Switch to two speakers if the adapter cannot sustain three streams.
 
 ## Play audio from a browser or another app
 
-Choose **系统声音** (System audio). The output at the top right is the relay. It must differ from both speakers. TwinBeat restores your last selection and otherwise prefers standard CABLE Input. If CABLE Input or VoiceMeeter is available, skip setup.
+Choose **系统声音** (System audio). The output at the top right is the relay. It must differ from all speakers. TwinBeat restores your last selection and otherwise prefers standard CABLE Input. If CABLE Input or VoiceMeeter is available, skip setup.
 
 1. If no virtual output is available, keep the **drivers** folder next to the EXE. Click **安装中转驱动** (Install relay driver), approve the administrator prompt, review the terms and click **Install Driver** in VB-Audio’s installer. If you see **Remove Driver**, cancel and check whether the existing device is disabled.
-2. Save your work and restart Windows manually. Reopen TwinBeat, click **刷新设备** and confirm **CABLE Input** appears at the top right. Use physical speakers for A and B and a real microphone for calibration. If Windows changed the default output during installation, select your normal speaker before starting TwinBeat.
+2. Save your work and restart Windows manually. Reopen TwinBeat, click **刷新设备** and confirm **CABLE Input** appears at the top right. Use physical speakers for all output slots and a real microphone for calibration. If Windows changed the default output during installation, select your normal speaker before starting TwinBeat.
 3. You can cancel setup and play local files without administrator rights. To uninstall, stop playback, extract the original ZIP under **drivers**, run VBCABLE_Setup_x64.exe as administrator, choose **Remove Driver** and restart Windows.
 
 The original standard [VB-CABLE](https://www.vb-cable.com/) package is provided separately by VB-Audio. See its readme.txt for terms. VB-CABLE is donationware. [Contributions are welcome](https://vb-audio.com/Services/licensing.htm).
 
 If you choose a physical output, it may play audibly as a third speaker. Turn off any duplicate monitoring in your mixer. Set the player to follow the Windows default output.
 
-TwinBeat temporarily changes the default media output. For a virtual relay it starts at the lower of the original and relay levels. The Windows volume indicator now belongs to the relay. Neither speaker's hardware volume is changed. Stop or close the app to restore the former output. If you chose a different output manually, TwinBeat leaves your choice in place.
+TwinBeat temporarily changes the default media output. For a virtual relay it starts at the lower of the original and relay levels. The Windows volume indicator now belongs to the relay. Hardware volume stays unchanged. Stop or close the app to restore the former output. If you chose a different output manually, TwinBeat leaves your choice in place.
+
+## Check the microphone and calibrate
+
+With playback stopped, open **自动校准** and select an input. Manual selections are remembered. A disconnected selection stays empty until you reconnect and refresh or pick another input. Bluetooth microphones can put a headset into call mode.
+
+Click **检测输入** (Test input) and speak softly. The peak meter displays dBFS. Red means near full scale. This check plays no sound and stops after 15 seconds. Check Windows microphone permissions and mute if there is no signal.
+
+Pause other audio, then click **开始双箱校准** or **开始三箱校准**. Speakers take turns for two rounds of timing and level checks. Missing sweeps or unstable readings trigger two more rounds without restarting playback. The last round must agree on timing with an earlier complete round. Each speaker plays a bass sweep just once at the end. The table shows added delay, balance attenuation and bass relative to A. Missing readings show **未测**. If a sweep is missing the app identifies the speaker when possible. Stopping or a failed run retains prior settings. If only levels remain unstable, timing and bass readings update while the previous balance is retained.
+
+## Track changes
+
+During system playback, TwinBeat re-aligns the outputs on a new onset after silence, a capture discontinuity or sustained timing drift. Gapless transitions, crossfades and background sounds can hide track boundaries. If echoes remain, click **重新同步** (Resync) to reset all render queues together. Audio may briefly break up. Neither the music player nor the default route needs to be restarted. Recalibrate if the speakers’ physical latency changed.
 
 ## Choose the sound
 
@@ -33,8 +53,8 @@ TwinBeat temporarily changes the default media output. For a virtual relay it st
 | 互换音箱 | Exchange speaker assignments while keeping each physical device's EQ, level and timing correction. |
 | 主箱 + 低音 | The main speaker keeps some bass. The second reinforces frequencies below roughly 175 Hz. B handles bass unless calibration finds A noticeably stronger in that band. |
 | 自动平衡 | On by default. Reduces the louder side by up to 6 dB using the measured midrange difference. Before calibration, the device-level estimate is capped at 3 dB. |
-| 总音量 | Changes both outputs together. Use the individual volume and tone controls only for fine tuning. |
-| 歌曲均衡 | Off by default. Estimates loudness from at least six seconds of active audio and a rolling average of roughly 30 seconds. Both speakers share the same adjustment, from −4 to +2.5 dB. A quiet gap of about 1.25 seconds resets the estimate. Track boundaries are approximate. |
+| 总音量 | Changes all outputs together. Use the individual volume and tone controls only for fine tuning. |
+| 歌曲均衡 | Off by default. Estimates loudness from at least six seconds of active audio and a rolling average of roughly 30 seconds. All speakers share the same adjustment, from −4 to +2.5 dB. A quiet gap of about 1.25 seconds resets the estimate. Track boundaries are approximate. |
 | 同步微调 | Delay the earlier speaker. Move left for A, right for B. Arrow keys step by 1 ms. Double-click to reset the offset. |
 | 重置 | Restores playback mode and tone and volume defaults. Keeps calibration. |
 
@@ -43,7 +63,7 @@ TwinBeat temporarily changes the default media output. For a virtual relay it st
 - **No meters** — Confirm that the player uses the default output, then restart playback. Exclusive-mode, protected or explicitly routed audio may not be available to loopback capture.
 - **Missing speaker** — Reconnect it in Windows and refresh. A previously saved slot stays empty until you reconnect or select a replacement. Recalibrate after changes to placement, hardware volume or Bluetooth latency.
 - **Weak bass** — Small drivers may have limited low-frequency output. Try dual playback with a mild bass boost. The crossover cannot extend the speaker's physical range.
-- **Echo or dropouts** — Check duplicate monitoring first. Try manual timing and move the speakers closer to the PC. Two Bluetooth streams depend on the adapter and drivers. Video may still lag even when the two speakers are aligned.
+- **Echo or dropouts** — Check duplicate monitoring first. Try manual timing and move the speakers closer to the PC. Multiple Bluetooth streams depend on the adapter and drivers. Audio may still lag behind video even when the speakers are aligned.
 - **No sound after a crash** — Reopen TwinBeat to attempt recovery, or choose your speaker in Windows Settings → System → Sound → Output.
 
-The app saves device identifiers, tuning and temporary recovery data under `%LOCALAPPDATA%\TwinBeat`. Do not share those files in public issues. Microphone capture runs only during confirmed calibration. No recording is written to disk or uploaded.
+The app saves device identifiers, tuning and temporary recovery data under `%LOCALAPPDATA%\TwinBeat`. Do not share those files in public issues. Only an explicit input check or calibration starts microphone capture. No recording is written to disk or uploaded.
