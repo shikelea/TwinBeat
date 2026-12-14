@@ -1,0 +1,134 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
+<Window x:Class="TwinBeat.MainWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ Title="双响   ·   TwinBeat" FontFamily="Microsoft YaHei UI" FontSize="14" Foreground="#192331"
+ Background="#F2F4F7" Width="786" Height="758" MinWidth="620" MinHeight="600" WindowStartupLocation="CenterScreen">
+ <Window.Resources>
+  <SolidColorBrush x:Key="Ink" Color="#192331"/>
+  <SolidColorBrush x:Key="Gray" Color="#657286"/>
+  <Style TargetType="Button">
+   <Setter Property="Cursor" Value="Hand"/><Setter Property="Height" Value="36"/>
+   <Setter Property="Background" Value="White"/><Setter Property="Foreground" Value="{StaticResource Ink}"/>
+   <Setter Property="FontWeight" Value="Medium"/><Setter Property="Padding" Value="14,0"/>
+   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
+    <Border x:Name="face" CornerRadius="10" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}">
+     <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+    </Border>
+    <ControlTemplate.Triggers>
+     <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="face" Property="Opacity" Value=".77"/></Trigger>
+     <Trigger Property="IsPressed" Value="True"><Setter TargetName="face" Property="Opacity" Value=".55"/></Trigger>
+     <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value=".45"/></Trigger>
+    </ControlTemplate.Triggers>
+   </ControlTemplate></Setter.Value></Setter>
+  </Style>
+  <Style TargetType="ComboBox">
+   <Setter Property="Background" Value="#F1F4F8"/><Setter Property="Foreground" Value="{StaticResource Ink}"/>
+   <Setter Property="Height" Value="36"/><Setter Property="Cursor" Value="Hand"/>
+   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ComboBox">
+    <Grid>
+     <ToggleButton Focusable="False" ClickMode="Press" IsChecked="{Binding IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}" Background="{TemplateBinding Background}">
+      <ToggleButton.Template><ControlTemplate TargetType="ToggleButton">
+       <Border Background="{TemplateBinding Background}" CornerRadius="9">
+        <Path Margin="0,0,14,0" Data="M0 0 L5 5 L10 0" Stroke="#8994A5" StrokeThickness="1.6" VerticalAlignment="Center" HorizontalAlignment="Right"/>
+       </Border>
+      </ControlTemplate></ToggleButton.Template>
+     </ToggleButton>
+     <TextBlock Text="{Binding SelectedItem,RelativeSource={RelativeSource TemplatedParent},TargetNullValue=请选择设备}" Margin="12,0,36,0" VerticalAlignment="Center" IsHitTestVisible="False" TextTrimming="CharacterEllipsis"/>
+     <Popup Name="PART_Popup" AllowsTransparency="True" Placement="Bottom" IsOpen="{TemplateBinding IsDropDownOpen}" Focusable="False">
+      <Border Background="White" BorderThickness="1" BorderBrush="#D9DFE7" CornerRadius="9" Padding="4" MinWidth="{Binding ActualWidth,RelativeSource={RelativeSource TemplatedParent}}">
+       <ScrollViewer MaxHeight="270" VerticalScrollBarVisibility="Auto"><StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Contained"/></ScrollViewer>
+      </Border>
+     </Popup>
+    </Grid>
+    <ControlTemplate.Triggers><Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value=".62"/></Trigger></ControlTemplate.Triggers>
+   </ControlTemplate></Setter.Value></Setter>
+  </Style>
+  <Style TargetType="ComboBoxItem"><Setter Property="Padding" Value="10,7"/><Setter Property="Foreground" Value="#192331"/><Setter Property="FontWeight" Value="Normal"/></Style>
+  <Style TargetType="Slider">
+   <Setter Property="Height" Value="29"/><Setter Property="IsMoveToPointEnabled" Value="True"/>
+   <Setter Property="IsSnapToTickEnabled" Value="True"/><Setter Property="Cursor" Value="Hand"/>
+   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Slider">
+    <Grid Background="Transparent">
+     <Border Height="5" CornerRadius="2.5" Background="#E2E7EE"/>
+     <Track x:Name="PART_Track">
+      <Track.DecreaseRepeatButton><RepeatButton Command="Slider.DecreaseLarge" Background="{TemplateBinding Foreground}"><RepeatButton.Template><ControlTemplate TargetType="RepeatButton"><Border Height="5" CornerRadius="2.5" Background="{TemplateBinding Background}" Margin="0,0,-7,0"/></ControlTemplate></RepeatButton.Template></RepeatButton></Track.DecreaseRepeatButton>
+      <Track.Thumb><Thumb Width="16" Height="16" Background="{TemplateBinding Foreground}"><Thumb.Template><ControlTemplate TargetType="Thumb"><Ellipse Fill="White" Stroke="{TemplateBinding Background}" StrokeThickness="4"/></ControlTemplate></Thumb.Template></Thumb></Track.Thumb>
+      <Track.IncreaseRepeatButton><RepeatButton Command="Slider.IncreaseLarge"><RepeatButton.Template><ControlTemplate TargetType="RepeatButton"><Border Background="Transparent"/></ControlTemplate></RepeatButton.Template></RepeatButton></Track.IncreaseRepeatButton>
+     </Track>
+    </Grid>
+   </ControlTemplate></Setter.Value></Setter>
+  </Style>
+ </Window.Resources>
+ <Viewbox Stretch="Uniform">
+  <StackPanel Width="730" Margin="22,15">
+   <Grid Height="52" Margin="0,0,0,14">
+    <StackPanel Orientation="Horizontal">
+     <Border Width="44" Height="44" Background="#192331" CornerRadius="14">
+      <Path Data="M0 9 L0 15 M6 3 L6 21 M12 7 L12 17 M18 0 L18 24 M24 8 L24 16" Stroke="#ADFAC7" StrokeThickness="3.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+     </Border>
+     <TextBlock Text="双响" FontSize="25" FontWeight="Bold" VerticalAlignment="Center" Margin="12,0,9,0"/>
+     <TextBlock Text="TwinBeat" FontSize="18" FontFamily="Segoe UI Semibold" Foreground="#737F90" VerticalAlignment="Center" Margin="0,4,0,0"/>
+    </StackPanel>
+    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+     <Button x:Name="Bluetooth" Content="蓝牙设置" Background="Transparent" Foreground="{StaticResource Gray}" Click="OpenBluetooth"/>
+     <Button x:Name="Refresh" Content="刷新设备" Click="Rescan"/>
+    </StackPanel>
+   </Grid>
+   <Border Background="#192331" CornerRadius="18" Padding="19,16">
+    <StackPanel>
+     <Grid>
+      <StackPanel Orientation="Horizontal">
+       <Button x:Name="SystemTab" Content="系统声音" Click="ChooseSystem"/>
+       <Button x:Name="FileTab" Content="本地音乐" Click="ChooseFile"/>
+      </StackPanel>
+      <ComboBox x:Name="Bridge" Width="440" HorizontalAlignment="Right" Background="#303D50" Foreground="White" SelectionChanged="BridgeChanged"/>
+      <Button x:Name="Browse" Width="440" HorizontalAlignment="Right" Background="#303D50" Foreground="White" Click="OpenMusic" Visibility="Collapsed"><TextBlock x:Name="FileLabel" Text="＋  选择音乐文件" MaxWidth="400" TextTrimming="CharacterEllipsis"/></Button>
+     </Grid>
+     <TextBlock x:Name="Hint" Margin="3,11,0,0" FontSize="13" Foreground="#C8D2E0" TextTrimming="CharacterEllipsis"/>
+    </StackPanel>
+   </Border>
+   <Grid Margin="0,16,0,13">
+    <StackPanel Orientation="Horizontal">
+     <Button x:Name="Both" Content="双箱同播" Click="Preset" Margin="0,0,7,0"/>
+     <Button x:Name="Stereo" Content="左右立体声" Click="Preset" Margin="0,0,7,0"/>
+     <Button x:Name="Low" Content="主箱 + 低音" Click="Preset"/>
+    </StackPanel>
+    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+     <Button x:Name="Songs" Content="歌曲均衡 · 关" Click="ToggleSongs" Margin="0,0,8,0" ToolTip="两台一起缓慢调整，减小歌曲间的音量差。系统声音按长时间平均值和静音间隔估算。"/>
+     <Button x:Name="Swap" Content="⇄  互换音箱" Click="SwapDevices"/>
+     <Button x:Name="ResetButton" Content="重置" ToolTip="重置音量、音色和播放模式，保留校准结果" Background="Transparent" Click="Reset" Foreground="{StaticResource Gray}"/>
+    </StackPanel>
+   </Grid>
+   <Grid>
+    <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="14"/><ColumnDefinition/></Grid.ColumnDefinitions>
+    <Border x:Name="CardA" Background="White" CornerRadius="18" Padding="18,16"/>
+    <Border x:Name="CardB" Grid.Column="2" Background="White" CornerRadius="18" Padding="18,16"/>
+   </Grid>
+   <Border Background="White" CornerRadius="16" Padding="18,10" Margin="0,12,0,0">
+    <Grid>
+     <Grid.ColumnDefinitions><ColumnDefinition Width="82"/><ColumnDefinition/><ColumnDefinition Width="70"/><ColumnDefinition Width="122"/></Grid.ColumnDefinitions>
+     <TextBlock Text="总音量" FontSize="16" FontWeight="Bold" VerticalAlignment="Center"/>
+     <Slider Grid.Column="1" x:Name="GroupVolume" AutomationProperties.Name="两台音箱总音量" Minimum="0" Maximum="100" Value="55" Foreground="#2455E6" ValueChanged="Timing" ToolTip="同步调节两台音箱，保留左右平衡。"/>
+     <TextBlock Grid.Column="2" x:Name="GroupLabel" FontWeight="Bold" VerticalAlignment="Center" HorizontalAlignment="Center"/>
+     <Button Grid.Column="3" x:Name="AutoLevel" Content="自动平衡 · 开" Click="ToggleAuto" ToolTip="按校准结果降低更响的一台。首次使用时先根据设备音量估算。"/>
+    </Grid>
+   </Border>
+   <Border Background="White" CornerRadius="16" Padding="18,10" Margin="0,10,0,0">
+    <Grid>
+     <Grid.ColumnDefinitions><ColumnDefinition Width="105"/><ColumnDefinition/><ColumnDefinition Width="98"/><ColumnDefinition Width="80"/></Grid.ColumnDefinitions>
+     <StackPanel VerticalAlignment="Center"><TextBlock Text="同步微调" FontWeight="Bold"/><TextBlock x:Name="OffsetLabel" FontSize="12" Foreground="{StaticResource Gray}" Margin="0,3,0,0"/></StackPanel>
+     <Grid Grid.Column="1" Margin="2,0,16,0"><Rectangle Width="2" Height="18" Fill="#CAD2DC"/><Slider x:Name="Offset" Foreground="#26364D" Minimum="-500" Maximum="500" TickFrequency="1" LargeChange="10" ValueChanged="Timing" ToolTip="左移让 A 晚响，右移让 B 晚响。方向键每次调 1 毫秒，双击归零。"/></Grid>
+     <Button Grid.Column="2" x:Name="Test" Content="听节拍" Background="#F1F4F8" Click="TestClick" Margin="0,0,10,0"/>
+     <Button Grid.Column="3" x:Name="Align" Content="自动校准" Padding="6,0" Background="#E2F6EE" Foreground="#12684D" Click="Calibrate"/>
+    </Grid>
+   </Border>
+   <Grid Margin="2,17,0,0" Height="54">
+    <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="208"/></Grid.ColumnDefinitions>
+    <StackPanel VerticalAlignment="Center" Margin="0,0,10,0">
+     <TextBlock x:Name="Status" FontSize="15" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+     <TextBlock x:Name="Detail" Margin="0,4,0,0" Foreground="{StaticResource Gray}" FontSize="12" TextTrimming="CharacterEllipsis"/>
+    </StackPanel>
+    <Button Grid.Column="1" x:Name="Start" Content="▶   开始双响" Click="StartClick" Height="50" FontWeight="Bold" FontSize="17" Background="#2455E6" Foreground="White"/>
+   </Grid>
+  </StackPanel>
+ </Viewbox>
+</Window>
