@@ -4,7 +4,7 @@ Copyright © 2026 shikelea and TwinBeat contributors.
 
 TwinBeat is distributed under the GNU Affero General Public License, version 3 only (AGPL-3.0-only), without warranty. See LICENSE for the full terms.
 
-[Source and build scripts for version 1.3.0](https://github.com/shikelea/TwinBeat/tree/v1.3.0) are also available as a source archive on the release page.
+[Source and build scripts for version 1.3.1](https://github.com/shikelea/TwinBeat/tree/v1.3.1) are also available as a source archive on the release page.
 
 ## Third-party components
 

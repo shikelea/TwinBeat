@@ -43,7 +43,7 @@
 5. 标签推送触发 Windows 工作流，只有发布任务可写入 Release。下载公开 ZIP 和同名 `.sha256`，核对以下结果。GitHub 上的 ZIP 由 CI 重新构建，使用同一批上传的哈希文件。
 
 ~~~powershell
-$zip = 'TwinBeat-v1.3.0-win-x64.zip'
+$zip = 'TwinBeat-v1.3.1-win-x64.zip'
 $expected = ((Get-Content "$zip.sha256" -Raw) -split '\s+')[0]
 if ((Get-FileHash $zip -Algorithm SHA256).Hash -ne $expected) { throw 'Checksum mismatch' }
 ~~~
