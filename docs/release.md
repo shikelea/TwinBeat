@@ -1,34 +1,34 @@
-## 双响 v1.3.1 · 改善多音箱切歌同步
+## 双响 v1.4.0 · 关闭窗口，音乐继续
 
-**[下载 Windows x64 集成包](https://github.com/shikelea/TwinBeat/releases/download/v1.3.1/TwinBeat-v1.3.1-win-x64.zip)** · [校验文件](https://github.com/shikelea/TwinBeat/releases/download/v1.3.1/TwinBeat-v1.3.1-win-x64.zip.sha256) · [与 v1.3.0 对比](https://github.com/shikelea/TwinBeat/compare/v1.3.0...v1.3.1)
+**[下载 Windows x64 集成包](https://github.com/shikelea/TwinBeat/releases/download/v1.4.0/TwinBeat-v1.4.0-win-x64.zip)** · [SHA-256 校验文件](https://github.com/shikelea/TwinBeat/releases/download/v1.4.0/TwinBeat-v1.4.0-win-x64.zip.sha256) · [与 v1.3.1 对比](https://github.com/shikelea/TwinBeat/compare/v1.3.1...v1.4.0)
 
-修复系统声音转播时，切到下一首后部分音箱可能抢拍或落后的问题。双箱和三箱模式均适用。
+右上角新增 **设置**。两个开关相互独立，默认关闭，双箱和三箱共用。
 
-- 切歌时保持各路输出运行，避免在长静音后重启蓝牙输出。
-- 根据连续多次读数判断播放进度，减少单次缓冲波动造成的误调。
-- 等每台音箱播到各自的静音段再调整，保留上一首尾音和原有延迟补偿。
+- **开机自启动**。登录 Windows 后，双响在系统托盘待命。首次打开窗口时才查找音箱。登录时不会自动播放、切换声音输出或启用麦克风。
+- **关闭窗口时最小化到托盘**。点 × 或按 Alt+F4 后，系统转播和本地音乐继续播放。麦克风检测、校准和测试节拍会停止。
 
-**升级**时先停止转播并退出旧版。完整解压到新文件夹，保留 `drivers`，运行 `TwinBeat.exe`。已有音箱设置和校准结果会保留，无需重装可用的中转驱动。
+单击托盘图标，或再次运行 `TwinBeat.exe`，即可恢复窗口。要完全退出，右键托盘图标或打开 **设置**，选择 **退出双响**。
 
-无缝播放和交叉淡化可能没有明显的静音段。若仍听到回声，播放时点 **重新同步**，声音可能短暂中断。蓝牙重连后若同一台音箱持续抢拍或落后，请重新校准。
+![双响的启动与关闭设置，示例中已开启关闭到托盘](https://raw.githubusercontent.com/shikelea/TwinBeat/v1.4.0/docs/settings.png)
 
-[中文使用指南](https://github.com/shikelea/TwinBeat/blob/v1.3.1/docs/guide.md) · [源码与构建说明](https://github.com/shikelea/TwinBeat/tree/v1.3.1)
+**升级时**，先停止转播并退出旧版。将整个压缩包解压到固定目录，保留 `drivers` 文件夹，运行 `TwinBeat.exe`。音箱设置和校准结果会保留，可继续使用已安装的中转驱动。自启动绑定程序路径，移动目录前请先关闭自启动，在新位置重新开启。
 
-## TwinBeat v1.3.1 · Multi-speaker sync across track changes
+[中文使用指南](https://github.com/shikelea/TwinBeat/blob/v1.4.0/docs/guide.md) · [源码与构建说明](https://github.com/shikelea/TwinBeat/tree/v1.4.0)
 
-**[Download the Windows x64 bundle](https://github.com/shikelea/TwinBeat/releases/download/v1.3.1/TwinBeat-v1.3.1-win-x64.zip)** · [Checksum](https://github.com/shikelea/TwinBeat/releases/download/v1.3.1/TwinBeat-v1.3.1-win-x64.zip.sha256) · [Changes since v1.3.0](https://github.com/shikelea/TwinBeat/compare/v1.3.0...v1.3.1)
+## TwinBeat v1.4.0 · Keep listening with the window closed
 
-This update addresses a timing issue that could make individual speakers play early or late after a track change during system audio playback. It applies to both two and three speakers.
+**[Download the Windows x64 bundle](https://github.com/shikelea/TwinBeat/releases/download/v1.4.0/TwinBeat-v1.4.0-win-x64.zip)** · [SHA-256 checksum](https://github.com/shikelea/TwinBeat/releases/download/v1.4.0/TwinBeat-v1.4.0-win-x64.zip.sha256) · [Changes since v1.3.1](https://github.com/shikelea/TwinBeat/compare/v1.3.1...v1.4.0)
 
-- Keep all outputs running through long pauses between tracks.
-- Estimate playback position over multiple readings to reduce false corrections from brief buffer fluctuations.
-- Adjust each output in its own silent gap, preserving the previous track’s tail and calibrated delays.
+Open **设置** (Settings) in the upper right. Both options are off by default and work independently across both speaker layouts.
 
-**To upgrade**, stop the relay, quit the old version and extract the entire ZIP to a fresh folder. Keep `drivers` next to `TwinBeat.exe`. Existing speaker settings and calibration carry over. Keep your current relay driver if it works.
+- **开机自启动** (Start at sign-in) opens TwinBeat in the system tray. Speaker discovery waits until you first open the window. Signing in does not start playback, change audio outputs or activate the microphone.
+- **关闭窗口时最小化到托盘** (Close to tray) keeps system audio and local music playing when you click × or press Alt+F4. Microphone checks, calibration and test beats stop.
 
-Crossfades and gapless playback may leave no clear silence. If you still hear echoes, click **重新同步** (Resync) during playback. Audio may pause briefly. Recalibrate if the same speaker consistently leads or lags after reconnecting.
+Click the tray icon or run `TwinBeat.exe` again to restore the window. To quit, right-click the icon or open Settings and choose **退出双响** (Quit).
 
-[English guide](https://github.com/shikelea/TwinBeat/blob/v1.3.1/docs/guide.en.md) · [Source and build instructions](https://github.com/shikelea/TwinBeat/blob/v1.3.1/README.en.md)
+**To upgrade**, stop the relay, quit the old version and extract the entire ZIP to a permanent folder. Keep `drivers` next to `TwinBeat.exe`. Your speaker settings, calibration and installed drivers carry over. Before moving the folder, turn off startup and enable it again from the new location.
+
+[English guide](https://github.com/shikelea/TwinBeat/blob/v1.4.0/docs/guide.en.md) · [Source and build instructions](https://github.com/shikelea/TwinBeat/blob/v1.4.0/README.en.md)
 
 ### 发行包说明 · Bundle notes
 
