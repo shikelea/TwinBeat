@@ -32,6 +32,15 @@ static class Checks
         Check(Tone(Channel.Bass, 40) > .05 && Tone(Channel.Bass, 1000) < .001, "sub crossover");
         Check(Tone(Channel.Main, 40) > .06 && Tone(Channel.Main, 1000) > .1, "preserve main bass");
         Check(Tone(Channel.Bass, 140) > .05 && Tone(Channel.Bass, 300) < .012, "175Hz bass fill");
+        CheckCrossover(Check);
+        var tuned = BassManagement.Route(new(Channel.SoftLeft), new(Channel.SoftRight), new(Channel.Bass),
+            true, .6, -4.5, -2.7, 5.95, 0, -48);
+        Check(tuned.A.Crossed && tuned.B.Crossed && tuned.C is { Crossed: true, BassTrim: > .49f and < .55f, FineFrames: -48 },
+            "limit strong calibrated sub and advance late bass by 1 ms");
+        var manual = BassManagement.Route(new(), new(), new(Channel.Bass), false, 1, 0, 1, 9, null, -48);
+        Check(manual.C is { BassTrim: 1, FineFrames: 0 } && manual.A.Crossed, "manual balance retains matched crossover");
+        Check(!BassManagement.Route(new(), new(), new(Channel.Bass, 0), true, 0, 0, null, null, null, null).A.Crossed,
+            "muted sub leaves mains full-range");
         double direct = Tone(Channel.SoftLeft, 400), cross = Tone(Channel.SoftRight, 400);
         Check(Math.Abs(direct / cross - 88d / 12) < .01 && Math.Abs(direct + cross - Tone(Channel.Left, 400)) < .001, "natural stereo / center");
         var (a, b) = Engine.Balance(6);
@@ -130,6 +139,7 @@ static class Checks
         Check(relay.GapEnd - relay.GapStart == 24000 && relay.ResetId == 0, "even long gaps do not restart the outputs");
         relay.ManualReset();
         Check(relay.ResetId == 1, "manual reset still available");
+        CheckTracking(Check);
         var guard = new ClockGuard();
         Check(!guard.Observe(10, 480) && !guard.Observe(11, 0) && !guard.Observe(12, 490)
             && !guard.Observe(120, 490) && guard.Observe(450, 490) && !guard.Observe(460, 490),
@@ -226,6 +236,11 @@ static class Checks
         for (int i = 0; i < data.Length; i++) data[i] = Probe.Signal(i - 22000, 0) + (i < Probe.First + 4 * Probe.Gap ? 2 : .5f) * Probe.Signal(i - 21568, 1);
         var result = Probe.Analyze(data);
         Check(Math.Abs(result.DifferenceDb - 6.02) < .1 && result.BassDifferenceDb is < -5.9 && result.DifferenceMs == -9, "different mid and bass responses");
+        for (int i = 0; i < data.Length; i++)
+            data[i] = Probe.Signal(i - 12000, 0) + Probe.Signal(i - 12000 - (i > Probe.Start(5, 2) ? 48 : 0), 1);
+        Check(Probe.Analyze(data).BassFrames is >= -52 and <= -44, "measure residual bass phase independently of timing sweep");
+        for (int i = Probe.Start(5, 2); i < data.Length; i++) data[i] *= -1;
+        Check(Probe.Analyze(data).BassFrames == null, "reject ambiguous inverted bass phase");
         var noisy = new Random(717);
         for (int i = 0; i < data.Length; i++) data[i] = (float)noisy.NextDouble() - .5f;
         rejected = false;
@@ -358,5 +373,101 @@ static class Checks
         finally { File.Delete(path); }
         Check(initial == Device.Default(), "default unchanged");
         return log.ToString();
+    }
+
+    static void CheckTracking(Action<bool, string> check)
+    {
+        var clock = new QueueClock();
+        clock.Sample(1000, 48000);
+        clock.Sample(1010, 48000);
+        clock.Sample(1020, 48960);
+        check(clock.ConfirmedSlip == 0, "ignore one stale timestamp");
+        for (int i = 0; i < 4; i++) clock.Sample(1040 + i * 10, (1025 + i * 10) * 48);
+        check(clock.ConfirmedSlip == 720, "confirm 15 ms endpoint clock stall");
+        clock.Consume();
+        clock.Sample(3040, 480);
+        check(clock.ConfirmedSlip == 0, "relearn after device clock reset");
+        for (int i = 0; i < 100; i++) clock.Update(3360, 4080);
+        check(Math.Abs(clock.Update(2880, 4080) - 3360) < 6 && clock.Update(3360, double.NaN) == 3360,
+            "remove fixed driver latency and reject invalid clock estimates");
+        var track = new Timeline(true);
+        track.Put(.1f, .1f);
+        for (int i = 0; i < 4320; i++) track.Put(0, 0);
+        track.Put(.1f, .1f);
+        check(track.Revision == 1 && track.CheckingTrack, "90 ms gap arms a track check");
+        for (int i = 0; i < 110000; i++) track.Put(.02f, .02f);
+        check(!track.CheckingTrack, "review window expires despite game audio");
+        track.TrackChanged();
+        check(track.CheckingTrack && track.Revision == 1 && track.ResetId == 0, "media hint alone never jumps or restarts");
+        var guard = new ClockGuard();
+        check(!guard.Observe(0, 360, true) && !guard.Observe(170, 360, true) && guard.Observe(185, 360, true),
+            "track notification shortens confirmation, not the skew threshold");
+
+        foreach (int ms in new[] { 5, 15, 35 })
+        {
+            var source = new Timeline(true);
+            var m = new Mixer();
+            var setting = new Mix(Delay: 148) { FineFrames = -48 };
+            var output = new float[960];
+            bool continuous = true;
+            for (int tick = 0; tick < 250; tick++)
+            {
+                for (int i = 0; i < 480; i++) source.Put(.2f, .2f);
+                if (tick == 150)
+                {
+                    source.TrackChanged();
+                    for (int j = 0; j < ms * 48; j++) source.Put(.2f, .2f);
+                }
+                m.Fill(source, output, 3360, setting, slip: tick == 154 && ms >= 15 ? ms * 48 : 0);
+                if (tick >= 150 && output.Any(x => x < .10f || !float.IsFinite(x))) continuous = false;
+            }
+            check(continuous && source.ResetId == 0 && Math.Abs(m.Presentation(3840) - source.End + 4560) < 48,
+                $"gapless {ms} ms recovery within 1 ms in one second without a dropout");
+        }
+        var steady = new Timeline(true);
+        var mixer = new Mixer();
+        var block = new float[960];
+        for (int i = 0; i < 9600; i++) steady.Put(.2f, .2f);
+        mixer.Fill(steady, block, 3360, new Mix());
+        for (int i = 0; i < 480; i++) steady.Put(.2f, .2f);
+        mixer.Fill(steady, block, 3360, new Mix(), slip: 15 * 48);
+        check(mixer.Presentation(3840) == steady.End - 4560, "reject uncorroborated position jump");
+    }
+
+    static void CheckCrossover(Action<bool, string> check)
+    {
+        foreach (int hz in new[] { 63, 100, 140, 165, 175, 200, 250 })
+        {
+            var source = new Timeline();
+            var main = new Mixer();
+            var sub = new Mixer();
+            var a = new float[960];
+            var c = new float[960];
+            var layout = BassManagement.Route(new(Channel.SoftLeft), new(Channel.SoftRight), new(Channel.Bass),
+                true, null, null, null, null, null, null);
+            var left = layout.A;
+            var bass = layout.C!;
+            double energy = 0, reference = 0, product = 0;
+            for (int block = 0; block < 60; block++)
+            {
+                for (int j = 0; j < 480; j++)
+                {
+                    float sample = .2f * (float)Math.Sin(source.End * 2 * Math.PI * hz / Timeline.Rate);
+                    source.Put(sample, sample);
+                }
+                main.Fill(source, a, 3360, left);
+                sub.Fill(source, c, 3360, bass);
+                if (block < 10) continue;
+                for (int i = 0; i < a.Length; i += 2)
+                {
+                    double sum = a[i] * 2 + c[i];
+                    energy += sum * sum;
+                    product += a[i] * c[i];
+                    reference += .22 * .22 / 2;
+                }
+            }
+            double db = 10 * Math.Log10(energy / reference);
+            check(product > 0 && Math.Abs(db) < 1, $"matched 2.1 sum at {hz} Hz ({db:F2} dB)");
+        }
     }
 }

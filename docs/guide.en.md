@@ -54,9 +54,15 @@ Pause other audio, then click **开始双箱校准** or **开始三箱校准**. 
 
 ## Track changes
 
-TwinBeat tracks playback across multiple readings and keeps all outputs running between tracks. Each speaker reaches the silent gap at its own calibrated delay before a timing adjustment, preserving the previous track’s tail. Gapless transitions, crossfades and background sounds can hide track boundaries. If echoes remain, click **重新同步** (Resync) to reset all render queues together. Audio may briefly break up. Neither the music player nor the default route needs to be restarted. Recalibrate if the speakers’ physical latency changed.
+TwinBeat tracks output clocks and render queues continuously. A Windows media session update or a clear silent gap triggers two seconds of closer tracking. A notification alone never restarts a speaker. No track titles, artist names, artwork or background microphone input are required. Clock tracking continues without media notifications.
+
+**软件时差** (Software skew) estimates the largest difference between Windows playback positions after removing intentional delays. It excludes internal speaker latency. TwinBeat adjusts playback rates gradually and uses silent gaps or short crossfades for larger corrections. The relay reserves about 20 ms more headroom, which may increase video latency. If echoes remain, click **重新同步** (Resync) to reset the queues together. Audio may pause briefly. Recalibrate if physical latency changed.
 
 ## Choose the sound
+
+The 2.1 preset uses a phase-matched fourth-order crossover at 175 Hz. The mains retain some bass and return to full range when you set the bass speaker volume to zero. With auto balance on, measured bass and midrange levels can lower the bass output by up to an additional 6 dB.
+
+Recalibrate in a quiet room to measure low-frequency timing. The existing bass sweep supplies the measurement. Consistent readings across multiple frequencies allow up to ±2 ms of extra correction on the bass speaker, leaving manual delay sliders unchanged. Hover over its bass reading in the calibration table for the extra corrections. Disabling auto balance removes these corrections and keeps the crossover.
 
 | Control | What to expect |
 | --- | --- |

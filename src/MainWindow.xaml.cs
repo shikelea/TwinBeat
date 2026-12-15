@@ -14,7 +14,8 @@ using static TwinBeat.Speaker;
 namespace TwinBeat;
 
 record Preferences(string? A, string? B, string? Bridge, Mix First, Mix Second, int Offset, bool Auto = true, double? MeasuredDb = null, int Version = 0, int Group = 55, double? BassDb = null, bool Normalize = false,
-    string? C = null, Mix? Third = null, int OffsetC = 0, double? MeasuredC = null, double? BassC = null);
+    string? C = null, Mix? Third = null, int OffsetC = 0, double? MeasuredC = null, double? BassC = null,
+    int? FineB = null, int? FineC = null);
 record LayoutChoice(int Count);
 
 public partial class MainWindow : Window
@@ -23,6 +24,7 @@ public partial class MainWindow : Window
     bool triple;
     Preferences? pairProfile, trioProfile;
     double? measuredC, bassC;
+    int? fineB, fineC;
     string? oldC;
     bool Valid => a.Selected != null && b.Selected != null && a.Selected != b.Selected &&
         (!triple || (c.Selected != null && c.Selected != a.Selected && c.Selected != b.Selected));
@@ -182,7 +184,7 @@ public partial class MainWindow : Window
     }
     Preferences Current => new(a.Selected?.Id ?? oldA, b.Selected?.Id ?? oldB, Relay?.Id, a.Settings(), b.Settings(),
         (int)Offset.Value, auto, measuredDb, 3, (int)GroupVolume.Value, bassDb, normalize,
-        triple ? c.Selected?.Id ?? oldC : null, triple ? c.Settings() : null, (int)OffsetC.Value, measuredC, bassC);
+        triple ? c.Selected?.Id ?? oldC : null, triple ? c.Settings() : null, (int)OffsetC.Value, measuredC, bassC, fineB, fineC);
     void SaveSettings()
     {
         saveTimer.Stop();
@@ -220,14 +222,21 @@ public partial class MainWindow : Window
             if (active is { Mode: Source.System } system && system.SyncCount != lastSync)
             {
                 lastSync = system.SyncCount;
-                ShowStatus("正在转播系统声音", "音箱已重新对齐，保留当前校准。");
+                ShowStatus("正在转播系统声音", "已重置播放缓冲，保留当前校准。");
             }
             if (active is { Master: >= 0 } p)
             {
                 string level = auto ? $"{(measuredDb == null ? "估算" : "实测")}平衡  {(p.Correction > 0 ? "B" : "A")} −{Math.Abs(p.Correction):0.0} dB" : "手动平衡";
                 if (triple) level = auto ? (measuredC.HasValue && measuredDb.HasValue ? "三箱实测平衡" : "三箱估算平衡") : "手动平衡";
-                Detail.Text = $"中转音量 {p.Master:P0}   ·   {level}   ·   可用键盘音量键调节";
-                Detail.ToolTip = "Windows 音量键调节中转设备。音箱的硬件音量保持不变。";
+                Detail.Text = $"中转音量 {p.Master:P0}   ·   {level}";
+                Detail.ToolTip = "可用键盘音量键调节中转设备。音箱的硬件音量保持不变。";
+            }
+            if (active is { Mode: Source.System } live && live.SpreadMs >= 0)
+            {
+                string state = live.CheckingTrack ? "复查中" : live.SpreadMs >= 3 ? "纠偏中" : "跟踪中";
+                string estimate = $"{state} · 软件时差约 {live.SpreadMs:F1} ms";
+                Detail.Text = live.Master >= 0 ? $"{Detail.Text}   ·   {estimate}" : estimate;
+                Detail.ToolTip = "已扣除校准补偿。软件时差仅反映 Windows 各路播放进度，不含音箱内部延迟。";
             }
         };
         // The documentation preview must never disclose the machine's devices or preferences.
@@ -265,7 +274,7 @@ public partial class MainWindow : Window
             var second = (source?.Second ?? new Mix()) with { Mode = stereo ? Channel.SoftRight : Channel.Stereo };
             saved = new Preferences(source?.A, source?.B, source?.Bridge, first, second, source?.Offset ?? 0,
                 Auto: source?.Auto ?? true, Version: 3, Group: Math.Min(three ? 35 : 55, source?.Group ?? 55),
-                Normalize: source?.Normalize ?? false, Third: new Mix(low ? Channel.Bass : stereo ? Channel.Center : Channel.Stereo, 18));
+                Normalize: source?.Normalize ?? false, FineB: source?.FineB, Third: new Mix(low ? Channel.Bass : stereo ? Channel.Center : Channel.Stereo, 18));
         }
         var visible = three ? Visibility.Visible : Visibility.Collapsed;
         CardC.Visibility = TimingC.Visibility = SwapBC.Visibility = visible;
@@ -292,6 +301,7 @@ public partial class MainWindow : Window
         Offset.Value = saved.Offset; OffsetC.Value = saved.OffsetC;
         auto = saved.Version == 0 || saved.Auto;
         measuredDb = saved.MeasuredDb; measuredC = saved.MeasuredC;
+        fineB = saved.FineB; fineC = saved.FineC;
         bassDb = saved.BassDb; bassC = saved.BassC; normalize = saved.Normalize;
         GroupVolume.Value = saved.Version < 2 ? 55 : saved.Group;
         if (saved.Version == 0 && saved.First?.Mode == Channel.Left && saved.Second?.Mode == Channel.Right)
@@ -479,8 +489,10 @@ public partial class MainWindow : Window
                 {
                     OffsetC.Value -= Offset.Value;
                     measuredC -= measuredDb; bassC -= bassDb;
+                    fineC -= fineB;
                 }
                 Offset.Value = -Offset.Value;
+                fineB = -fineB;
                 measuredDb = -measuredDb; bassDb = -bassDb;
             }
             else if (triple && oldA == a.Selected!.Id && oldB == c.Selected!.Id && oldC == b.Selected.Id)
@@ -488,11 +500,12 @@ public partial class MainWindow : Window
                 (Offset.Value, OffsetC.Value) = (OffsetC.Value, Offset.Value);
                 (measuredDb, measuredC) = (measuredC, measuredDb);
                 (bassDb, bassC) = (bassC, bassDb);
+                (fineB, fineC) = (fineC, fineB);
             }
             else
             {
-                if (oldA != a.Selected!.Id || oldB != b.Selected!.Id) { Offset.Value = 0; measuredDb = bassDb = null; }
-                if (oldA != a.Selected.Id || oldC != c.Selected?.Id) { OffsetC.Value = 0; measuredC = bassC = null; }
+                if (oldA != a.Selected!.Id || oldB != b.Selected!.Id) { Offset.Value = 0; measuredDb = bassDb = null; fineB = null; }
+                if (oldA != a.Selected.Id || oldC != c.Selected?.Id) { OffsetC.Value = 0; measuredC = bassC = null; fineC = null; }
             }
             oldA = a.Selected?.Id; oldB = b.Selected?.Id; oldC = c.Selected?.Id;
             UpdateBridge(Relay?.Id);
@@ -525,9 +538,9 @@ public partial class MainWindow : Window
             "临时切换 Windows 默认输出，停止后还原。中转设备也会发声，请选闲置输出。";
         if (active != null)
         {
-            var delays = Engine.Delays(delay, triple ? (int)OffsetC.Value : 0);
-            active.A = a.Settings(delays.A); active.B = b.Settings(delays.B);
-            if (triple) active.C = c.Settings(delays.C);
+            var mix = OutputMix();
+            active.A = mix.A; active.B = mix.B;
+            if (mix.C != null) active.C = mix.C;
             active.Auto = auto;
             active.Normalize = normalize;
             active.Group = (float)(GroupVolume.Value / 55);
@@ -544,6 +557,12 @@ public partial class MainWindow : Window
             c.Settings().Mode == Channel.Center ? "A 放左侧，B 放右侧，C 放中间补充人声。建议先自动校准。" : "可独立设置每台音箱的声道、音量和音色。建议先自动校准。");
         else ShowStatus("两台音箱已就绪", IsLow ? $"{(x == 4 ? "A" : "B")} 补强 175 Hz 以下的鼓点，主箱也保留部分低频。" :
             x == 6 && y == 7 ? "A 放左侧，B 放右侧。人声偏向一边时请先自动校准。" : "自动校准可测量音量差和时差。");
+    }
+    (Mix A, Mix B, Mix? C) OutputMix()
+    {
+        var delays = Engine.Delays((int)Offset.Value, triple ? (int)OffsetC.Value : 0);
+        return BassManagement.Route(a.Settings(delays.A), b.Settings(delays.B), triple ? c.Settings(delays.C) : null,
+            auto, measuredDb, measuredC, bassDb, bassC, fineB, fineC);
     }
     void SyncClick(object sender, RoutedEventArgs args)
     {
@@ -599,15 +618,19 @@ public partial class MainWindow : Window
             if (mode == Source.File) ShowStatus("正在播放", Path.GetFileName(input));
             if (mode == Source.Click) ShowStatus("正在播放节拍 · 10 秒", triple ? "先听 A、B、C 各一声，再一起响。以 A 为基准微调 B、C。" : "哪台先响就让它晚一点。向左调 A，向右调 B，双击归零。");
             if (mode == Source.Calibrate) ShowStatus("正在测量时差、音量和低音", "请保持安静，默认测两轮，必要时自动补到四轮。");
+            using var watcher = mode == Source.System ? new MediaWatcher(engine.CheckTrack) : null;
+            if (watcher != null) _ = watcher.StartAsync();
             await engine.Run();
             if (!engine.Stopping && engine.Result is Measurement result)
             {
                 Offset.Value = -Math.Round(result.DifferenceMs);
                 bassDb = result.BassDifferenceDb;
+                fineB = result.BassFrames;
                 if (engine.ResultC is Measurement third)
                 {
                     OffsetC.Value = -Math.Round(third.DifferenceMs);
                     bassC = third.BassDifferenceDb;
+                    fineC = third.BassFrames;
                 }
                 if (!triple && IsLow && bassDb != null) Preset(Low, new RoutedEventArgs());
                 bool stable = double.IsFinite(result.DifferenceDb) && (!triple || (engine.ResultC != null && double.IsFinite(engine.ResultC.DifferenceDb)));

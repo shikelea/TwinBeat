@@ -20,6 +20,8 @@ Place a speaker on each side of your desk. Add a third for center vocals or bass
 
 ## First run
 
+These instructions cover the development build for Windows 10 version 1809 and later on x64. For published builds, check the corresponding release notes.
+
 Download the archive ending in `win-x64.zip` from [Releases](https://github.com/shikelea/TwinBeat/releases/latest). Extract the whole folder, including **drivers**, and run **TwinBeat.exe**. The unsigned app includes .NET and has a Simplified Chinese interface. Connect the speakers at low volume, choose **2 台** or **3 台**, click **刷新设备** (Refresh) and pick a distinct output for each slot.
 
 | Source | How to start |
@@ -78,7 +80,7 @@ Select **3 台** and click **听节拍** (Test beat). A, B and C play in order, 
 | 左 + 右 + 中置 · Center fill | Left and right | A quieter mono mix in the middle |
 | 2.1 左右 + 低音 · Bass fill | Left and right | Reinforces bass below about 175 Hz |
 
-The center and bass signals are derived from stereo. Adjust the role, volume, bass and treble per speaker. Fine-tune B and C independently relative to A. Bluetooth capacity varies by adapter. If playback stutters, try two speakers.
+The 2.1 preset uses phase-matched filters on the mains and bass speaker. Auto balance also uses measured bass levels to reduce excessive reinforcement. Existing profiles work. Recalibrate to measure low-frequency timing. Adjust the role, volume, bass and treble per speaker. Fine-tune B and C independently relative to A. Bluetooth capacity varies by adapter. If playback stutters, try two speakers.
 
 ## Two speakers
 
@@ -93,7 +95,7 @@ The center and bass signals are derived from stereo. Adjust the role, volume, ba
 ## Limits and privacy
 
 - Multiple Bluetooth streams depend on the adapter, drivers and speakers. Reconnecting may change latency. Even a synchronized group can lag behind video.
-- During system playback, TwinBeat tracks each output continuously. It keeps the devices running across track changes and adjusts each speaker in its own silent gap while preserving calibrated delays. Click **重新同步** (Resync) if echoes persist.
+- TwinBeat compares output clocks and queues during system playback. Windows media session updates trigger a timing check even over game audio. TwinBeat does not read song titles. **软件时差** (Software skew) excludes latency inside the speakers. If echoes persist, click **重新同步** (Resync) or recalibrate.
 - Only starting an input check or calibration activates the microphone. Audio stays in memory and is never saved or uploaded. Device identifiers, settings and recovery state are stored under `%LOCALAPPDATA%\TwinBeat`.
 - If audio is missing after an unexpected exit, restart TwinBeat or select your speakers in **Windows Settings → System → Sound → Output**. See the [listening guide](docs/guide.en.md) for troubleshooting.
 

@@ -30,12 +30,18 @@ sealed class Port : IDisposable
     readonly AudioRenderClient? render;
     readonly AudioCaptureClient? capture;
     readonly Mixer mixer = new();
+    AudioClockClient? clock;
+    ulong frequency;
+    long origin;
+    QueueClock estimate = new();
     public long Frames;
     public double ClockError => mixer.ClockError;
     public void ResetOutput()
     {
         Client.Stop();
         Client.Reset();
+        origin = Frames;
+        estimate = new();
     }
     public int Buffer => Client.BufferSize;
     public Port(MMDeviceEnumerator e, string id, bool input = false, bool loop = false)
@@ -58,7 +64,12 @@ sealed class Port : IDisposable
             Client.Initialize(AudioClientShareMode.Shared, flags, 800000, 0,
                 WaveFormat.CreateIeeeFloatWaveFormat(Timeline.Rate, 2), Guid.Empty);
             if (input) capture = Client.AudioCaptureClient;
-            else render = Client.AudioRenderClient;
+            else
+            {
+                render = Client.AudioRenderClient;
+                try { clock = Client.AudioClockClient; frequency = clock.Frequency; }
+                catch (COMException) { clock = null; } // Padding remains available on older drivers.
+            }
         }
         catch { Client?.Dispose(); Device.Dispose(); throw; }
     }
@@ -92,13 +103,30 @@ sealed class Port : IDisposable
         }
         return peak;
     }
+    double ClockQueue(int queued)
+    {
+        if (clock == null || frequency == 0) return queued;
+        try
+        {
+            if (!clock.GetPosition(out ulong position, out ulong stamp) || position == 0) return queued;
+            double age = Stopwatch.GetTimestamp() / (double)Stopwatch.Frequency - stamp / 1e7;
+            if (age is < -.001 or > .020) return queued;
+            double frames = position * (double)Timeline.Rate / frequency;
+            estimate.Sample(stamp / 10000d, frames);
+            double played = frames + age * Timeline.Rate;
+            return estimate.Update(queued, Frames - origin - played);
+        }
+        catch (COMException) { clock = null; return queued; }
+    }
+
     public unsafe float Send(Timeline? source = null, Mix? mix = null, float trim = 1, float correction = 1)
     {
         int queued = Client.CurrentPadding;
+        double effective = source?.FollowPlayback == true ? ClockQueue(queued) : queued;
         int count = Buffer - queued;
         if (count <= 0)
         {
-            if (source != null) mixer.ObserveClock(source, queued);
+            if (source != null) mixer.ObserveClock(source, effective);
             return -1;
         }
         var data = render!.GetBuffer(count);
@@ -106,7 +134,11 @@ sealed class Port : IDisposable
         try
         {
             Span<float> output = new((void*)data, count * 2);
-            if (source is not null) peak = mixer.Fill(source, output, queued, mix!, trim, correction);
+            if (source is not null)
+            {
+                peak = mixer.Fill(source, output, queued, mix!, trim, correction, effective, estimate.ConfirmedSlip);
+                estimate.Consume();
+            }
             else output.Clear();
             Frames += count;
         }
@@ -187,7 +219,10 @@ sealed class Engine(string first, string second, Source mode, string input, stri
         var trim = Trims(differenceDb, 0, 6);
         return (trim.A, trim.B);
     }
-    int resetRequested;
+    int resetRequested, trackChanged;
+    public void CheckTrack() => Interlocked.Exchange(ref trackChanged, 1);
+    public volatile float SpreadMs = -1;
+    public volatile bool CheckingTrack;
     public void RequestSync() => Interlocked.Exchange(ref resetRequested, 1);
     public volatile int SyncCount;
     public volatile bool Stopping;
@@ -219,7 +254,8 @@ sealed class Engine(string first, string second, Source mode, string input, stri
         float[] samples = new float[4800];
         using var recording = calibration ? new ProbeBuffer(Probe.Duration(count, 4, ProbePlan.MaxPause) + 48000) : null;
         var mic = recording?.Samples;
-        var stream = new Timeline(followPlayback: mode == Source.System);
+        int maxBuffer = Math.Max(a.Buffer, Math.Max(b.Buffer, c?.Buffer ?? 0));
+        var stream = new Timeline(followPlayback: mode == Source.System, outputBufferFrames: mode == Source.System ? maxBuffer : 0);
         var guard = new ClockGuard();
         bool identify = mode == Source.Click && c != null;
         var thirdProbe = (calibration || identify) && c != null ? new Timeline() : null;
@@ -250,6 +286,7 @@ sealed class Engine(string first, string second, Source mode, string input, stri
         while (!Stopping)
         {
             long now = timer.ElapsedMilliseconds;
+            if (Interlocked.Exchange(ref trackChanged, 0) != 0) stream.TrackChanged();
             bool auto = Auto && !calibration;
             stream.Normalize = Normalize && (mode == Source.System || mode == Source.File);
             if (endpoint != null && now >= nextRead)
@@ -326,8 +363,10 @@ sealed class Engine(string first, string second, Source mode, string input, stri
                 double min = Math.Min(a.ClockError, b.ClockError);
                 double max = Math.Max(a.ClockError, b.ClockError);
                 if (c != null) { min = Math.Min(min, c.ClockError); max = Math.Max(max, c.ClockError); }
-                if (guard.Observe(now, max - min)) stream.Reanchor();
-                SyncCount = stream.Revision;
+                if (guard.Observe(now, max - min, stream.CheckingTrack)) stream.Reanchor();
+                CheckingTrack = stream.CheckingTrack;
+                SpreadMs = now < 650 ? -1 : (float)((max - min) / 48);
+                SyncCount = stream.ResetId;
             }
             if (pa >= 0) LevelA = Math.Max(pa, LevelA * .88f);
             if (pb >= 0) LevelB = Math.Max(pb, LevelB * .88f);

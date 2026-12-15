@@ -5,7 +5,13 @@ using NAudio.Dsp;
 namespace TwinBeat;
 
 enum Channel { Stereo, Left, Right, Mono, Bass, Main, SoftLeft, SoftRight, Center }
-record Mix(Channel Mode = Channel.Stereo, int Volume = 55, int Bass = 0, int High = 0, int Delay = 0);
+record Mix(Channel Mode = Channel.Stereo, int Volume = 55, int Bass = 0, int High = 0, int Delay = 0)
+{
+    // Derived from the complete layout. Never persist a crossover in a single speaker profile.
+    [System.Text.Json.Serialization.JsonIgnore] public bool Crossed { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore] public int FineFrames { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore] public float BassTrim { get; init; } = 1;
+}
 
 // System audio has no reliable track IDs. Treat a sustained gap as a new
 // measurement and use a long average across gapless playback.
@@ -54,12 +60,73 @@ sealed class SongGain
     }
 }
 
+// WASAPI padding moves in whole periods. The device position is finer but
+// includes a different fixed latency on each driver. Learn that bias instead
+// of counting it twice on top of microphone calibration.
+sealed class QueueClock
+{
+    double bias;
+    int count;
+    double baseline, candidate, since, previous;
+    int confirmations;
+    public double ConfirmedSlip { get; private set; }
+    public void Consume() => ConfirmedSlip = 0;
+
+    // QPC and device position describe the same instant. Their difference
+    // removes thread scheduling noise. Accept a new plateau only after three
+    // readings over at least 25 ms. Ignore pauses in observation and resets.
+    public void Sample(double ms, double positionFrames)
+    {
+        double offset = ms * 48 - positionFrames;
+        if (previous == 0 || ms - previous > 70 || ms <= previous)
+        {
+            baseline = offset;
+            confirmations = 0;
+            ConfirmedSlip = 0;
+        }
+        previous = ms;
+        if (Math.Abs(offset - baseline) < 48 * 4)
+        {
+            baseline += (offset - baseline) * .08;
+            confirmations = 0;
+            return;
+        }
+        if (confirmations == 0 || Math.Abs(offset - candidate) > 48)
+        {
+            candidate = offset; since = ms; confirmations = 1;
+            return;
+        }
+        if (++confirmations < 3 || ms - since < 25) return;
+        ConfirmedSlip += offset - baseline;
+        baseline = offset;
+        confirmations = 0;
+    }
+
+    public double Update(int padding, double pending)
+    {
+        double diff = pending - padding;
+        if (!double.IsFinite(diff) || Math.Abs(diff) > .100 * Timeline.Rate)
+        {
+            count = 0;
+            return padding;
+        }
+        if (count > 0 && Math.Abs(diff - bias) > .020 * Timeline.Rate)
+        {
+            count = 0;
+            return padding;
+        }
+        count = Math.Min(128, count + 1);
+        bias += (diff - bias) / count;
+        return count < 8 ? padding : pending - bias;
+    }
+}
+
 // Compare presentation positions after removing user delays. One late poll is
 // common with Bluetooth. Only a persistent difference should trigger a repair.
 sealed class ClockGuard
 {
     long since = -1, cooldown;
-    public bool Observe(long nowMs, double spreadFrames)
+    public bool Observe(long nowMs, double spreadFrames, bool checkingTrack = false)
     {
         if (nowMs < cooldown || spreadFrames < Timeline.Rate * .006)
         {
@@ -67,14 +134,14 @@ sealed class ClockGuard
             return false;
         }
         if (since < 0) since = nowMs;
-        if (nowMs - since < 350) return false;
+        if (nowMs - since < (checkingTrack ? 180 : 350)) return false;
         since = -1;
-        cooldown = nowMs + 2000;
+        cooldown = nowMs + 750;
         return true;
     }
 }
 
-sealed class Timeline(bool followPlayback = false)
+sealed class Timeline(bool followPlayback = false, int outputBufferFrames = 0)
 {
     public const int Rate = 48000;
     const int Size = 1 << 18;
@@ -84,16 +151,23 @@ sealed class Timeline(bool followPlayback = false)
     int quietFrames;
     bool heardAudio;
     public bool FollowPlayback => followPlayback;
+    // The fastest output must not overtake capture when the scheduler or
+    // loopback falls a period behind. Leave room for two periods and a blend.
+    public int Lead { get; } = Math.Max(95 * 48, outputBufferFrames + 35 * 48);
     public long GapStart { get; private set; }
     public long GapEnd { get; private set; }
     public int Revision { get; private set; }
     public int ResetId { get; private set; }
+    long trackUntil = -1;
+    public bool CheckingTrack => End < trackUntil;
+    public void TrackChanged() => trackUntil = End + 2 * Rate;
     public void ManualReset() { ResetId++; Revision++; }
     public void Reanchor() => Revision++;
     void WatchGap(float peak)
     {
-        // Arm after 120 ms below -80 dBFS. Wait for a clear onset above -60 dBFS.
-        const int threshold = Rate * 120 / 1000;
+        // A short clean gap is enough when both old and new cursors fit inside.
+        // Never promote a fade or a game soundtrack into a safe interval.
+        const int threshold = Rate * 80 / 1000;
         if (peak <= .0001f) quietFrames = Math.Min(2 * Rate, quietFrames + 1);
         else if (peak >= .001f)
         {
@@ -101,13 +175,13 @@ sealed class Timeline(bool followPlayback = false)
             {
                 GapStart = End - quietFrames;
                 GapEnd = End;
+                TrackChanged();
                 Revision++;
             }
             heardAudio = true;
             quietFrames = 0;
         }
-        else if (quietFrames < threshold) quietFrames = 0;
-        else quietFrames = threshold;
+        else quietFrames = 0;
     }
     public long End { get; private set; }
     public void Put(float l, float r)
@@ -133,8 +207,6 @@ sealed class Timeline(bool followPlayback = false)
 sealed class Mixer
 {
     const int Rate = Timeline.Rate;
-    // 80 ms WASAPI buffer plus 15 ms of source headroom.
-    const int Lead = Rate * 95 / 1000;
     // Matched fourth-order paths keep the main and bass in phase at crossover.
     sealed class Split
     {
@@ -143,38 +215,53 @@ sealed class Mixer
         readonly BiQuadFilter hp1 = BiQuadFilter.HighPassFilter(Rate, 175, .707107f);
         readonly BiQuadFilter hp2 = BiQuadFilter.HighPassFilter(Rate, 175, .707107f);
         public float Low(float x) => lp2.Transform(lp1.Transform(x));
-        public float Main(float x) => hp2.Transform(hp1.Transform(x)) + .65f * Low(x);
+        public float Main(float x, float retained = .65f) => hp2.Transform(hp1.Transform(x)) + retained * Low(x);
     }
     Split left = new(), right = new(), sub = new();
     BiQuadFilter[] lows = [], highs = [];
     Mix? previous;
     float gain, balance = 1;
-    double cursor, drift;
-    int lastDelay = -1, lastRevision = -1, lastReset;
+    double cursor, drift, oldCursor, speed;
+    const int Fade = Rate * 12 / 1000;
+    int fadeLeft, fadeLength;
+    int lastDelay = int.MinValue, lastRevision = -1, lastReset;
     long lastGap;
     int observations;
     public double ClockError => drift;
     // Observe full queues as well as refill callbacks. Only sampling when a port
     // is writable biases the estimate by up to one Windows audio period.
-    public void ObserveClock(Timeline source, int queued)
+    public void ObserveClock(Timeline source, double queued)
     {
-        if (!source.FollowPlayback || lastDelay < 0) return;
-        double error = source.End - Lead - Presentation(queued);
+        if (!source.FollowPlayback || lastDelay == int.MinValue) return;
+        double error = source.End - source.Lead - Presentation(queued);
         if (Math.Abs(error) > Rate * .045) return;
-        // Warm up with an arithmetic mean, then smooth over about 32 polls.
+        // 4 ms requested sleeps can actually take 16 ms. Weight by elapsed
+        // input frames, not the number of polls, after the startup average.
+        double elapsed = Math.Clamp(source.End - observedAt, 48, 960);
+        observedAt = source.End;
         observations = Math.Min(observations + 1, 32);
-        drift += (error - drift) / observations;
+        double weight = Math.Max(1d / observations, elapsed / (Rate * .120 + elapsed));
+        drift += (error - drift) * weight;
     }
-    public double Presentation(int queued) => cursor - queued + lastDelay * (Rate / 1000);
+    long observedAt;
+    public double Presentation(double queued) => cursor - queued + lastDelay;
+
+    void Shift(double frames, long end)
+    {
+        oldCursor = cursor;
+        fadeLeft = fadeLength = (int)Math.Clamp(end - cursor - 2, 0, Fade);
+        cursor += frames;
+        drift = speed = 0;
+    }
 
 
     void Configure(Mix mix)
     {
-        if (previous != null && previous.Mode != mix.Mode)
+        if (previous != null && (previous.Mode != mix.Mode || previous.Crossed != mix.Crossed))
         {
             // Don't replay filter tails left over from the last time a preset was used.
             if (mix.Mode == Channel.Bass) sub = new();
-            if (mix.Mode == Channel.Main) { left = new(); right = new(); }
+            if (mix.Mode == Channel.Main || mix.Crossed) { left = new(); right = new(); }
             previous = null;
             gain = 0;
         }
@@ -182,22 +269,38 @@ sealed class Mixer
         if (previous?.High != mix.High) highs = [BiQuadFilter.HighShelf(Rate, 4500, 1, mix.High), BiQuadFilter.HighShelf(Rate, 4500, 1, mix.High)];
         previous = mix;
     }
-    public float Fill(Timeline source, Span<float> output, int queued, Mix mix, float trim = 1, float correction = 1)
+    public float Fill(Timeline source, Span<float> output, int queued, Mix mix, float trim = 1, float correction = 1,
+        double? clockQueue = null, double slip = 0)
     {
         Configure(mix);
         // queued samples will play before this block. Keep each endpoint on the same source clock.
-        double wanted = source.End - Lead - mix.Delay * 48 + queued;
+        int delay = mix.Delay * 48 + mix.FineFrames;
+        double wanted = source.End - source.Lead - delay + queued;
         double error = wanted - cursor;
-        if (lastReset != source.ResetId || lastDelay != mix.Delay || Math.Abs(error) > Rate * .045)
+        if (lastReset != source.ResetId || lastDelay == int.MinValue || !source.FollowPlayback &&
+            (lastDelay != delay || Math.Abs(error) > Rate * .045))
         {
             gain = 0;
-            cursor = wanted; drift = 0; observations = 0;
-            lastDelay = mix.Delay; lastReset = source.ResetId;
+            cursor = wanted; drift = speed = 0; observations = fadeLeft = 0;
+            observedAt = source.End;
+            lastDelay = delay; lastReset = source.ResetId;
             lastRevision = source.Revision; lastGap = source.GapEnd;
         }
         else if (source.FollowPlayback)
         {
-            ObserveClock(source, queued);
+            if (lastDelay != delay || Math.Abs(error) > Rate * .045)
+            {
+                Shift(lastDelay != delay ? lastDelay - delay : error, source.End);
+                lastDelay = delay;
+            }
+            else if (Math.Abs(slip) >= 4 * 48 && Math.Abs(error - slip) < Math.Abs(error) &&
+                Math.Abs(error - slip) < 12 * 48 && fadeLeft == 0)
+            {
+                // Confirm with the raw queue too, so stale clock readings
+                // cannot correct a position we already repaired.
+                Shift(slip, source.End);
+            }
+            ObserveClock(source, clockQueue ?? queued);
             // At a shared onset a delayed output can still be playing the previous
             // track. Wait for its own cursor to enter the same silent interval.
             if (lastGap != source.GapEnd)
@@ -206,28 +309,43 @@ sealed class Mixer
                 if (cursor >= source.GapEnd) lastGap = source.GapEnd;
                 else if (Math.Min(cursor, corrected) >= source.GapStart && corrected < source.GapEnd)
                 {
-                    cursor = corrected; drift = 0;
+                    cursor = corrected; drift = speed = 0;
                     lastGap = source.GapEnd;
                 }
             }
-            else if (lastRevision != source.Revision && Math.Abs(drift) >= Rate * .003)
+            else if (lastRevision != source.Revision && Math.Abs(drift) >= Rate * .006 && fadeLeft == 0)
             {
-                // Confirmed sustained skew or a capture discontinuity. Never
-                // copy a single noisy padding measurement into the cursor.
-                cursor += drift; drift = 0;
+                // A persistent queue displacement needs more than pitch-safe
+                // slewing. Blend the two read heads before EQ and crossover.
+                Shift(drift, source.End);
             }
             lastRevision = source.Revision;
+            // A stalled output may otherwise read past the last captured
+            // sample and inject zeroes. Recover while there is room to blend.
+            if (cursor + output.Length / 2 + 96 >= source.End)
+                Shift(wanted - cursor, source.End);
         }
         else drift += (error - drift) * .018;
-        // Close small live offsets over ~700 ms, limiting speed changes to 0.2%.
-        double step = 1 + Math.Clamp(drift / (Rate * (source.FollowPlayback ? .7 : 3)), -.002, .002);
-        float target = mix.Volume * .01f * trim, peak = 0;
+        double limit = !source.FollowPlayback ? .002 : source.CheckingTrack ? .008 : .005;
+        double ramp = !source.FollowPlayback ? 3 : source.CheckingTrack ? .22 : .38;
+        double desired = Math.Clamp(drift / (Rate * ramp), -limit, limit);
+        if (!source.FollowPlayback) speed = desired;
+        float target = mix.Volume * .01f * trim * mix.BassTrim, peak = 0;
         if (target == 0) gain = 0;
         if (gain == 0) balance = correction;
         for (int i = 0; i < output.Length; i += 2)
         {
             source.Read(cursor, out float l, out float r);
-            cursor += step;
+            if (fadeLeft > 0)
+            {
+                source.Read(oldCursor++, out float oldL, out float oldR);
+                float blend = fadeLeft-- / (float)fadeLength;
+                blend *= blend * (3 - 2 * blend);
+                l += (oldL - l) * blend; r += (oldR - r) * blend;
+            }
+            speed += (desired - speed) * .001;
+            cursor += 1 + speed;
+            if (source.FollowPlayback) drift -= speed;
             switch (mix.Mode)
             {
                 case Channel.Left: r = l; break;
@@ -236,8 +354,15 @@ sealed class Mixer
                 case Channel.SoftRight: l = r = .88f * r + .12f * l; break;
                 case Channel.Center: l = r = (l + r) * .25f; break;
                 case Channel.Mono: l = r = (l + r) * .5f; break;
-                case Channel.Bass: l = r = 1.32f * sub.Low((l + r) * .5f); break;
+                case Channel.Bass: l = r = (mix.Crossed ? 1.2f : 1.32f) * sub.Low((l + r) * .5f); break;
                 case Channel.Main: l = left.Main(l); r = right.Main(r); break;
+            }
+            // Both mains retain 45% of the lows. With a 1.2x mono sub the
+            // coherent sum ranges from 2.1 at DC to 2.0 above the crossover.
+            if (mix.Crossed && mix.Mode is not (Channel.Bass or Channel.Main))
+            {
+                l = left.Main(l, .45f);
+                r = right.Main(r, .45f);
             }
             gain += (target - gain) * .004f;
             // Apply attenuation after peak protection so loud centered vocals keep
@@ -258,7 +383,7 @@ sealed class Mixer
     }
 }
 
-record Measurement(double DifferenceMs, double DifferenceDb, double? BassDifferenceDb);
+record Measurement(double DifferenceMs, double DifferenceDb, double? BassDifferenceDb, int? BassFrames = null);
 
 // Keep all devices streaming silence while the two-round check runs. Moving
 // the boundary for every output and the analyzer together preserves alignment.
@@ -438,10 +563,43 @@ static class Probe
             {
                 double power = BassAt(i);
                 if (reference > 0 && power > 0)
-                    chosen[i - 1] = chosen[i - 1] with { BassDifferenceDb = Ratio(reference, power) };
+                {
+                    int Origin(int speaker) => Start(rounds * count + speaker, count, pause) + times[last + speaker];
+                    chosen[i - 1] = chosen[i - 1] with {
+                        BassDifferenceDb = Ratio(reference, power),
+                        BassFrames = PhaseOffset(mic, Origin(0), Origin(i))
+                    };
+                }
             }
         }
         return chosen;
+    }
+    // Compare phase after the broadband arrival difference has been removed.
+    // Reject weak, wrapped or inconsistent phase. A late sub needs fewer frames.
+    static int? PhaseOffset(float[] mic, int a, int b)
+    {
+        double sum = 0, min = 96, max = -96;
+        for (int center = 1800; center <= 7200; center += 1800)
+        {
+            double hz = 85 + 560 * center / 48000d;
+            (double phase, bool good) Analyze(int origin)
+            {
+                double re = 0, im = 0, energy = 0;
+                for (int j = center - 960; j < center + 960; j++)
+                {
+                    double t = j / 48000d, sample = mic[origin + j];
+                    var (sine, cosine) = Math.SinCos(2 * Math.PI * (85 * t + 280 * t * t));
+                    re += sample * sine; im += sample * cosine; energy += sample * sample;
+                }
+                return (Math.Atan2(im, re), re * re + im * im > 480 * energy);
+            }
+            var x = Analyze(a); var y = Analyze(b);
+            if (!x.good || !y.good) return null;
+            double frames = Math.IEEERemainder(y.phase - x.phase, 2 * Math.PI) * 48000 / (2 * Math.PI * hz);
+            if (Math.Abs(frames) > 96) return null;
+            min = Math.Min(min, frames); max = Math.Max(max, frames); sum += frames;
+        }
+        return max - min <= 24 ? (int)Math.Round(sum / 4) : null;
     }
     static double Ratio(double x, double y) => 10 * Math.Log10((y + 1e-15) / (x + 1e-15));
     // Integrate the matched-filter energy around the direct sound. Background

@@ -88,6 +88,10 @@ public partial class MainWindow
         GainA.Text = Gain(gains.A); GainB.Text = Gain(gains.B); GainC.Text = Gain(gains.C);
         SubA.Text = bassDb.HasValue || bassC.HasValue ? "基准" : "未测";
         SubB.Text = Bass(bassDb); SubC.Text = Bass(bassC);
+        var mix = OutputMix();
+        static string? Detail(Mix? m) => m?.Mode == Channel.Bass
+            ? $"低音额外衰减 {(-20 * Math.Log10(m.BassTrim)):0.0} dB，低频时差微调 {m.FineFrames / 48d:+0.00;-0.00;0} ms" : null;
+        SubA.ToolTip = Detail(mix.A); SubB.ToolTip = Detail(mix.B); SubC.ToolTip = Detail(mix.C);
     }
 
     void SetMicState(Source? mode)

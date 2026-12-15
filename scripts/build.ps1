@@ -57,7 +57,7 @@ try {
     Copy-Item "$core/LICENSE.TXT" "$licenses/DotNet.txt"
     Copy-Item "$core/THIRD-PARTY-NOTICES.TXT" $licenses
     Copy-Item "$desktop/LICENSE" "$licenses/WindowsDesktop.txt"
-    Copy-Item licenses/NAudio.txt $licenses
+    Copy-Item licenses/NAudio.txt,licenses/CsWinRT.txt $licenses
     Copy-Item LICENSE,NOTICE.md,docs/guide.md,docs/guide.en.md $package
     $zip = Join-Path $out "$name.zip"
     Compress-Archive -LiteralPath $package -DestinationPath $zip -Force

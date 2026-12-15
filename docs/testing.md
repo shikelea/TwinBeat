@@ -23,6 +23,8 @@
 
 - T1 验证输入选择、失联、dBFS 边界、缓冲清除、缺测位置和 12 次切歌。区分短休止、低电平段、较长静音。用三个不同排队深度和已知延迟的输出检查新曲首拍相对位置。以平滑后达到 6 ms 且持续 350 ms 的进度差触发时钟纠偏，避免单次调度抖动反复纠偏。模拟 200 ms 间隙及 0、290、195 ms 三路延迟，某一路在新曲起音时队列已满，下一次补写 20 ms。旧曲尾音应完整，扣除校准延迟后，模拟首拍偏差应小于 48 帧（1 ms）。另测长间隙无自动重启及手动重置。
 - T2 生成 preview-mic.png，用示例设备验证输入切换、结果表和播放时的重新同步入口。T3 对三路静音流触发一次缓冲重置。T4 按 A16、A17 实测，合成数据不能代替真实自动切歌。
+- T1 补测 90 ms 间隙、持续混入游戏声音、无间隙媒体通知和驱动时间戳异常。媒体更新只触发 2 秒复查，期间持续偏差确认时间缩短到 180 ms。播放时钟阶跃须经至少三次读数、至少 25 ms 以及队列方向确认。注入 5、15、35 ms 偏差，1 秒内须回到 1 ms 内，持续信号不得被静音。系统转播按最长输出缓冲加 35 ms 留余量。
+- 2.1 预设在等增益、无额外时差下测 63、100、140、165、175、200、250 Hz。主箱与低音箱输出的内积应为正，三路相加与原双箱同相参考的幅度差不超过 1 dB。单独验证低音额外衰减上限 6 dB、迟到 1 ms 的低音测试信号、反相拒绝和关闭自动平衡。实机听感另按 A22 验收。
 
 ### 启动与托盘
 
@@ -37,7 +39,7 @@ T1 检查含中文、空格的自启动路径和默认关闭行为。T2 生成 p
 ~~~powershell
 dotnet restore src/TwinBeat.csproj --locked-mode
 dotnet build src/TwinBeat.csproj -c Release --no-restore
-$dll = 'src/bin/Release/net8.0-windows/win-x64/TwinBeat.dll'
+$dll = 'src/bin/Release/net8.0-windows10.0.26100.0/win-x64/TwinBeat.dll'
 dotnet $dll --verify
 if ($LASTEXITCODE) { throw 'Signal checks failed' }
 Get-Content checks.txt
