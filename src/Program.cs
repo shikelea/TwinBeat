@@ -29,8 +29,6 @@ static class Program
             try { File.WriteAllText("checks.txt", Checks.Run(args.Contains("--silent-test"))); return 0; }
             catch (Exception e) { File.WriteAllText("checks.txt", e.ToString()); return 1; }
         }
-        using var mutex = new Mutex(true, @"Local\TwinBeat.Audio.Router", out bool first);
-        if (!first && !args.Contains("--preview")) { MessageBox.Show("双响已在运行，请切回原窗口。"); return 0; }
         var app = new Application();
         if (args.Contains("--preview"))
         {
@@ -66,19 +64,31 @@ static class Program
                 var setup = new MainWindow(preview: true);
                 setup.PreviewSetup();
                 Render(setup, "preview-setup.png", 770, 710);
+                window.PreviewSettings();
+                Render(window, "preview-settings.png", 770, 710);
                 window.CheckControls();
                 return 0;
             }
             catch (Exception ex) { File.WriteAllText("preview-error.txt", ex.ToString()); return 1; }
         }
-        Route.Restore();
+        bool login = args.Contains(LoginStartup.Argument);
+        using var show = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\TwinBeat.Audio.Show");
+        using var mutex = new Mutex(true, @"Local\TwinBeat.Audio.Router", out bool first);
+        if (!first)
+        {
+            if (!login) show.Set();
+            return 0;
+        }
+        using var session = new DesktopSession(app);
+        var listener = ThreadPool.RegisterWaitForSingleObject(show, (_, _) =>
+            app.Dispatcher.InvokeAsync(() => session.Open()), null, Timeout.Infinite, false);
+        app.SessionEnding += (_, _) => session.EndSession();
         try
         {
-            var main = new MainWindow();
-            if (args.Contains("--resume-system")) main.Loaded += (_, _) => main.ResumeSystem();
-            return app.Run(main);
+            if (!login || !session.ShowTray()) session.Open(!login && args.Contains("--resume-system"));
+            return app.Run();
         }
         catch (Exception e) { MessageBox.Show(e.GetBaseException().Message, "双响"); return 1; }
-        finally { Route.Restore(); }
+        finally { listener.Unregister(null); }
     }
 }

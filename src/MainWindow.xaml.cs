@@ -54,6 +54,14 @@ public partial class MainWindow : Window
         if (!checking) return;
         Calibrate(this, new RoutedEventArgs());
     }
+    internal void PreviewSettings()
+    {
+        if (!checking) return;
+        OpenSettings(this, new RoutedEventArgs());
+        if (closeToTray || LoginSwitch.IsChecked == true || MainView.IsEnabled) throw new Exception("Settings defaults");
+        TraySwitch.IsChecked = true;
+        TraySwitch.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+    }
     internal void CheckControls()
     {
         checking = true;
@@ -61,6 +69,12 @@ public partial class MainWindow : Window
         if (a.Selected == null || b.Selected == null || Relay == null || InstallCable.Visibility != Visibility.Visible) throw new Exception("Preview devices");
         var before = Current;
         void Click(Button button) => button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Click(SettingsDone);
+        Click(SettingsButton);
+        if (TraySwitch.IsChecked != true || !closeToTray || LoginSwitch.IsChecked == true || Current != before)
+            throw new Exception("Independent tray preference");
+        Click(SettingsDone);
+        if (!MainView.IsEnabled || SettingsPanel.Visibility != Visibility.Collapsed) throw new Exception("Settings dismissed");
         Click(InstallCable);
         if (SetupPanel.Visibility != Visibility.Visible || MainView.IsEnabled || CableChoice.IsEnabled || !VoiceChoice.IsEnabled)
             throw new Exception("Offer VoiceMeeter alongside an existing cable");
@@ -121,6 +135,21 @@ public partial class MainWindow : Window
         if (!MainView.IsEnabled || MicPanel.Visibility != Visibility.Collapsed) throw new Exception("Close mic");
         active = new Engine("a", "b", Source.System, "relay", "c");
         Busy(true);
+        var cancel = new System.ComponentModel.CancelEventArgs();
+        SendToTray = () => true;
+        HandleClosing(this, cancel);
+        if (!cancel.Cancel || active.Stopping || closing || !SettingsButton.IsEnabled) throw new Exception("Background playback");
+        closing = true;
+        HandleClosing(this, new System.ComponentModel.CancelEventArgs());
+        if (!active.Stopping) throw new Exception("Explicit quit must stop audio");
+        closing = false;
+        active = new Engine("a", "b", Source.MicCheck, "array", "c");
+        MicPanel.Visibility = Visibility.Visible;
+        HandleClosing(this, new System.ComponentModel.CancelEventArgs());
+        if (!active.Stopping || !dismissMic) throw new Exception("Never continue recording in the tray");
+        HideMic();
+        active = new Engine("a", "b", Source.System, "relay", "c");
+        SendToTray = null;
         if (Test.Visibility != Visibility.Collapsed || SyncNow.Visibility != Visibility.Visible || !SyncNow.IsEnabled)
             throw new Exception("Sync action");
         Click(SyncNow);
@@ -210,11 +239,8 @@ public partial class MainWindow : Window
         int? count = preview ? 2 : Storage.Load<LayoutChoice>("layout.json")?.Count;
         try { LoadLayout(count == 3 || (count == null && Device.List().Count(d => d.Bluetooth) >= 3)); }
         catch (Exception ex) { ShowStatus("读取设备失败", ex.Message); }
-        Closing += (_, e) =>
-        {
-            if (active != null) { closing = true; e.Cancel = true; Stop(); return; }
-            SaveSettings();
-        };
+        closeToTray = !preview && Storage.Load<DesktopSettings>(DesktopFile)?.CloseToTray == true;
+        Closing += HandleClosing;
     }
 
     void ChooseCount(object sender, RoutedEventArgs e)

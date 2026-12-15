@@ -31,7 +31,18 @@ VB-Audio’s [VB-CABLE](https://www.vb-cable.com/) and [VoiceMeeter Standard](ht
 
 If you choose a physical output, it may play audibly as an additional speaker. Set the player to follow the Windows default output.
 
-TwinBeat temporarily changes the default media output. For a virtual relay it starts at the lower of the original and relay levels. The Windows volume indicator now belongs to the relay. Hardware volume stays unchanged. Stop or close the app to restore the former output. If you chose a different output manually, TwinBeat leaves your choice in place.
+TwinBeat temporarily changes the default media output. For a virtual relay it starts at the lower of the original and relay levels. The Windows volume indicator now belongs to the relay. Hardware volume stays unchanged. Stop playback or quit TwinBeat to restore the former output. If you chose a different output manually, TwinBeat leaves your choice in place.
+
+## Startup and closing
+
+Open **设置** (Settings) in the upper right. Both options start off and apply immediately to both speaker layouts.
+
+- **开机自启动** (Start at sign-in) starts TwinBeat in the current user's notification area. It waits until you open the window to look for speakers and does not start playback, change outputs or use the microphone at sign-in.
+- **关闭窗口时最小化到托盘** (Close to tray) keeps the relay or local music playing when you click × or press Alt+F4. Microphone checks, calibration and test beats stop. With this option off, closing the window quits TwinBeat.
+
+Click the tray icon or run TwinBeat.exe again to restore the window. Check the hidden icons if needed. Right-click the tray icon or open Settings and choose **退出双响** (Quit) to stop playback and exit.
+
+Startup uses the current executable path. Turn it off before moving, upgrading or deleting the app. Enable it again from the new folder. If TwinBeat does not start at sign-in, check **Windows Settings → Apps → Startup**.
 
 ## Check the microphone and calibrate
 

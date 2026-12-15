@@ -179,6 +179,10 @@ public partial class MainWindow
 
     protected override void OnPreviewKeyDown(KeyEventArgs e)
     {
+        if (e.Key == Key.Escape && SettingsPanel.Visibility == Visibility.Visible)
+        {
+            HideSettings(this, e); e.Handled = true; return;
+        }
         if (e.Key == Key.Escape && SetupPanel.Visibility == Visibility.Visible)
         {
             HideSetup(this, e); e.Handled = true; return;

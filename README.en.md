@@ -30,6 +30,8 @@ Download the archive ending in `win-x64.zip` from [Releases](https://github.com/
 
 For system audio, keep your player on the Windows default output. TwinBeat temporarily changes that output and tries to restore it on stop.
 
+Open **设置** (Settings) in the upper right to [start in the tray at sign-in or keep playing when you close the window](docs/guide.en.md#startup-and-closing). Both options are off by default. Click the tray icon to reopen TwinBeat or right-click to quit.
+
 **Upgrading?** Stop playback, quit the previous version and extract the new ZIP to a fresh folder. Your pair settings carry over. Recalibrate when adding a third speaker.
 
 ### Which relay should I use?

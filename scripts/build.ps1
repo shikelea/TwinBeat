@@ -49,6 +49,7 @@ try {
     Copy-Item (Join-Path $stage 'preview3.png') $out
     Copy-Item (Join-Path $stage 'preview-mic.png') $out
     Copy-Item (Join-Path $stage 'preview-setup.png') $out
+    Copy-Item (Join-Path $stage 'preview-settings.png') $out
     Copy-Item (Join-Path $stage 'checks.txt') $out
     $cache = (Get-Content -Raw src/obj/project.assets.json | ConvertFrom-Json).project.restore.packagesPath
     $core = Join-Path $cache "microsoft.netcore.app.runtime.win-x64/$runtime"

@@ -18,6 +18,8 @@ static class Checks
             if (!ok) throw new Exception("FAIL " + name + "\n" + log);
             log.AppendLine("PASS " + name);
         }
+        Check(LoginStartup.Command(@"C:\音乐 工具\TwinBeat.exe") == "\"C:\\音乐 工具\\TwinBeat.exe\" --startup", "quoted login path and idle launch");
+        Check(!new DesktopSettings().CloseToTray, "close exits by default");
         double Tone(Channel mode, int hz, int channel = 0, int bass = 0, int volume = 60)
         {
             var ring = new Timeline();
